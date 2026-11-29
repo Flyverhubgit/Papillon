@@ -66,12 +66,12 @@ function win() {
 function pipeMesh(r) { return new T.Mesh(new T.CylinderGeometry(r, r, 1, 8), new T.MeshStandardMaterial({ color: 0xc4cad2, metalness: .1, roughness: .5, emissive: 0x20242a })); }
 function dropPipe() {
   hasPipe = false;
-  if (pipeGround) { G.scene.remove(pipeGround); pipeGround = null; }
+  if (pipeGround) { if (pipeGround.userData.beam) G.scene.remove(pipeGround.userData.beam); G.scene.remove(pipeGround); pipeGround = null; }
   if (pipeHand && pipeHand.parent) pipeHand.parent.remove(pipeHand); pipeHand = null;
 }
 function grabPipe() {
   if (st !== 'pipe') return; drop(goalM); goalM = null;
-  if (pipeGround) { G.scene.remove(pipeGround); pipeGround = null; }
+  if (pipeGround) { if (pipeGround.userData.beam) G.scene.remove(pipeGround.userData.beam); G.scene.remove(pipeGround); pipeGround = null; }
   hasPipe = true; st = 'guard';
   const hand = G.player.h && G.player.h.getObjectByName('mixamorigRightHand');
   if (hand) { const ws = new T.Vector3(); hand.getWorldScale(ws); const k = 1 / (ws.y || 1); pipeHand = pipeMesh(.025 * k); pipeHand.scale.set(1, .75 * k, 1); pipeHand.position.set(0, .16 * k, 0); hand.add(pipeHand); }
@@ -82,12 +82,14 @@ function start() {
   if (G.hour < 21 && G.hour > 5) G.hour = 22;   // it has to be night
   st = 'pipe'; G.jailed = true; hasPipe = false; notice = 0;
   const P = PIPE(), y = landHeight(P.x, P.z);
-  pipeGround = pipeMesh(.04); pipeGround.scale.y = 1.1; pipeGround.rotation.z = Math.PI / 2; pipeGround.rotation.y = .6; pipeGround.position.set(P.x, y + .05, P.z); G.scene.add(pipeGround);
+  pipeGround = pipeMesh(.07); pipeGround.scale.y = 1.3; pipeGround.rotation.z = Math.PI / 2; pipeGround.rotation.y = .6; pipeGround.position.set(P.x, y + .08, P.z); G.scene.add(pipeGround);
+  { const bm = new T.Mesh(new T.CylinderGeometry(.4, .4, 30, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .35, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); bm.position.set(P.x, y + 15, P.z); G.scene.add(bm); pipeGround.userData.beam = bm; }   // a tall orange light so you can see where it lies
   goalM = addMarker({ x: P.x, z: P.z, y, type: 'goal', icon: '!', text: 'STEEL PIPE', color: 0xd9731f, onEnter: grabPipe });
   setHud('1) Find the steel pipe in the yard (orange mark)  2) Sneak up behind the guard by the wall  3) Hit him with the pipe');
 }
 // the guard by the wall keeps watch: he sweeps his eyes over the yard, and if he sees you for too long the plan is dead
 function watch(dt) {
+  if (st === 'pipe' && !hasPipe) { pipeHudT = (pipeHudT || 0) - dt; if (pipeHudT <= 0 && notice === 0) { pipeHudT = .5; const P = PIPE(), p0 = G.player, dx = P.x - p0.x, dz = P.z - p0.z; setHud('Find the steel pipe: ' + Math.round(Math.hypot(dx, dz)) + ' m to the ' + (Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north')) + ' (orange light)'); } }
   const g = guard(); if (!g || g.down > 0) return; const p = G.player;
   if (baseYaw === null) baseYaw = g.yaw;
   g.yaw = baseYaw + Math.sin(performance.now() / 1000 * .55) * .9;
@@ -112,7 +114,7 @@ function knockOut() {
   setHud('Guard out cold. Walk to the ladder on the west wall of the yard and climb it');
   G.say('He is out cold, and you have his keys. Now the ladder on the west wall. Quick, before the shift changes.', 7);
 }
-let climbT = -1;
+let climbT = -1, pipeHudT = 0;
 function buildLadder() {   // a wooden ladder leaning on the inside of the west wall: the way over
   const wood = new T.MeshStandardMaterial({ color: 0x8a6a3c, roughness: .9 }), x = JAIL.x - 23.44, z = JAIL.z - 1, y0 = landHeight(x, z), H = 5.9, g = new T.Group();
   for (const dz of [-.32, .32]) { const r = new T.Mesh(new T.BoxGeometry(.09, H, .09), wood); r.position.set(.2, H / 2, dz); r.rotation.z = -.07; r.position.x = .4065 - .07 * H / 2 + .0; g.add(r); }
