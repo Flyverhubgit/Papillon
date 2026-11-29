@@ -107,25 +107,25 @@ function knockOut() {
   if (st !== 'guard') return; const g = guard(); if (!g) return;
   if (G.sfx && G.sfx.punch) G.sfx.punch(); notice = 0;
   g.down = 900; playAnim(g.n, 'Death', true, 1.2); drop(koM); koM = null; st = 'wall';
-  const wx = JAIL.x - 22.4, wz = JAIL.z - 1;
-  goalM = addMarker({ x: wx, z: wz, y: landHeight(wx, wz), type: 'story', icon: '!', text: 'CLIMB THE LADDER (E)', color: 0xd9731f, onEnter: climb });
-  setHud('Guard out cold. Climb the ladder on the west wall of the yard (press E at the mark)');
+  const wx = JAIL.x - 22.5, wz = JAIL.z - 1;
+  goalM = addMarker({ x: wx, z: wz, y: landHeight(wx, wz), type: 'goal', icon: '!', text: 'LADDER: WALK INTO IT', color: 0xd9731f, onEnter: climb });
+  setHud('Guard out cold. Walk to the ladder on the west wall of the yard and climb it');
   G.say('He is out cold, and you have his keys. Now the ladder on the west wall. Quick, before the shift changes.', 7);
 }
 let climbT = -1;
 function buildLadder() {   // a wooden ladder leaning on the inside of the west wall: the way over
-  const wood = new T.MeshStandardMaterial({ color: 0x8a6a3c, roughness: .9 }), x = JAIL.x - 23.2, z = JAIL.z - 1, y0 = landHeight(x, z), H = 5.9, g = new T.Group();
-  for (const dz of [-.32, .32]) { const r = new T.Mesh(new T.BoxGeometry(.09, H, .09), wood); r.position.set(.2, H / 2, dz); r.rotation.z = -.07; g.add(r); }
-  for (let i = 0; i < 12; i++) { const rg = new T.Mesh(new T.BoxGeometry(.06, .06, .64), wood); rg.position.set(.2 - (.4 + i * .45) * .07, .4 + i * .45, 0); g.add(rg); }
+  const wood = new T.MeshStandardMaterial({ color: 0x8a6a3c, roughness: .9 }), x = JAIL.x - 23.44, z = JAIL.z - 1, y0 = landHeight(x, z), H = 5.9, g = new T.Group();
+  for (const dz of [-.32, .32]) { const r = new T.Mesh(new T.BoxGeometry(.09, H, .09), wood); r.position.set(.2, H / 2, dz); r.rotation.z = -.07; r.position.x = .4065 - .07 * H / 2 + .0; g.add(r); }
+  for (let i = 0; i < 12; i++) { const rg = new T.Mesh(new T.BoxGeometry(.06, .06, .64), wood); rg.position.set(.4065 - (.4 + i * .45) * .07, .4 + i * .45, 0); g.add(rg); }
   g.position.set(x, y0, z); G.scene.add(g);
 }
 function climb() {
   if (st !== 'wall') return; drop(goalM); goalM = null; dropPipe(); st = 'climb'; climbT = 0;
-  const p = G.player; p.x = p.px = JAIL.x - 22.9; p.z = p.pz = JAIL.z - 1; p.yaw = -Math.PI / 2; setHud('Climbing...');
+  const p = G.player; p.x = p.px = JAIL.x - 22.7; p.z = p.pz = JAIL.z - 1; p.yaw = -Math.PI / 2; setHud('Climbing...');
 }
 function climbing(dt) {
   const p = G.player, y0 = landHeight(JAIL.x - 23, JAIL.z - 1); climbT += dt; const t = climbT / 2.2;
-  if (t < .65) { const k = t / .65; p.x = p.px = JAIL.x - 22.9 - .3 * k; p.z = p.pz = JAIL.z - 1; p.y = y0 + 5.9 * k; }
+  if (t < .65) { const k = t / .65; p.x = p.px = JAIL.x - 23.44 + .4065 - .07 * 5.9 * k + .4; p.z = p.pz = JAIL.z - 1; p.y = y0 + 5.9 * k; }
   else if (t < 1) { const k = (t - .65) / .35; p.x = p.px = JAIL.x - 23.2 - 5.3 * k; p.z = p.pz = JAIL.z - 1; p.y = y0 + 5.9 - (5.9 - (landHeight(JAIL.x - 28.5, JAIL.z - 1) - y0 + 1)) * k * k; }
   else { climbT = -1; overWall(); return; }
   p.vy = 0;
@@ -162,7 +162,7 @@ export function setupEscape() {
   addMarker({ x: dx + .9, z: dz, y: landHeight(dx, dz), type: 'story', icon: '★', text: 'DEGA', color: 0xd9731f, onEnter: talk });
   const ob = G.onBusted; G.onBusted = () => { if (st !== 'idle') fail('you were arrested'); if (ob) ob(); };
   G.onJailed = () => { if (st === 'idle' && cool <= 0) G.say('An old convict in the yard waves you over: "Psst, newcomer." (DEGA is marked on your map)', 7); };
-  G.escapeDBG = { get st() { return st; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
+  G.escapeDBG = { get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
 }
 // on-screen arrow: points at the current goal, relative to where the camera looks
 let arrowEl = null;

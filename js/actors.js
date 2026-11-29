@@ -518,7 +518,7 @@ export function bikePose(n, chop) {
 export function animPlayer(dt) {
   const p = G.player;
   if (p.car && p.car.spec.bike) {   // on a motorbike you sit in the open and lean with it
-    const c = p.car; p.h.visible = true; p.h.rotation.order = 'YXZ'; p.h.position.set(c.x - Math.cos(c.h) * BIKE_SEAT.back, BIKE_SEAT.y, c.z + Math.sin(c.h) * BIKE_SEAT.back); p.h.rotation.y = c.h + Math.PI / 2; p.h.rotation.z = c.lean || 0;
+    const c = p.car; p.h.visible = true; p.h.rotation.order = 'YXZ'; p.h.position.set(c.x - Math.cos(c.h) * BIKE_SEAT.back, BIKE_SEAT.y, c.z + Math.sin(c.h) * BIKE_SEAT.back); p.h.rotation.y = c.h + Math.PI / 2; p.h.rotation.x = -(c.g.rotation.z || 0); p.h.rotation.z = c.lean || 0;   // the rider tips up and down with the hill
     for (const k in p.guns) p.guns[k].visible = false; anim(p, 'Drive'); p.mixer.update(dt); p.h.position.y += c.g.position.y; bikePose(p, c.type === 'chopper'); return;
   }
   if (p.ride && p.ride.boat && p.ride.seat) {   // in a boat you sit at the wheel, in the open
@@ -1069,7 +1069,7 @@ function rideBike(c) {
   if (c.ai && !c.rider) { let r = riders.pop(); if (c.type === 'chopper') r = null; if (!r) { r = c.type === 'chopper' ? newPerson('pm', gangLook()) : newPerson(civKey()); r.h.rotation.order = 'YXZ'; } r.h.visible = true; c.rider = r; }
   if (!c.rider) return;
   if (!c.ai || c.dead) { c.rider.h.visible = false; if (c.type !== 'chopper') riders.push(c.rider); c.rider = null; return; }
-  const r = c.rider; r.h.position.set(c.x - Math.cos(c.h) * BIKE_SEAT.back, BIKE_SEAT.y + c.g.position.y, c.z + Math.sin(c.h) * BIKE_SEAT.back); r.h.rotation.y = c.h + Math.PI / 2; r.h.rotation.z = c.lean || 0;
+  const r = c.rider; r.h.position.set(c.x - Math.cos(c.h) * BIKE_SEAT.back, BIKE_SEAT.y + c.g.position.y, c.z + Math.sin(c.h) * BIKE_SEAT.back); r.h.rotation.y = c.h + Math.PI / 2; r.h.rotation.x = -(c.g.rotation.z || 0); r.h.rotation.z = c.lean || 0;
   const far = Math.hypot(c.x - G.player.x, c.z - G.player.z) > 150; r.h.visible = !far; if (!far) { anim(r, 'Drive'); r.mixer.update(.016); bikePose(r, c.type === 'chopper'); }
 }
 // outside the city cars follow the ground: lifted to its height and tipped along the slope
@@ -1339,7 +1339,7 @@ export function driveCar(car, thr, steer, hb, dt) {
   car.vx = fx * vf - fz * vl; car.vz = fz * vf + fx * vl;
   if (!sp.tank && (car.x > 238 || car.x < -190)) {   // hills pull a car back: a gentle slope costs nothing, a steep one slows it to a crawl and rolls it back down
     const cy = car.g.position.y, gx = (landHeight(car.x + 1.5, car.z, cy) - landHeight(car.x - 1.5, car.z, cy)) / 3, gz = (landHeight(car.x, car.z + 1.5, cy) - landHeight(car.x, car.z - 1.5, cy)) / 3, m = Math.hypot(gx, gz);
-    if (m > .2) { const k = (m - .2) / m * 30 * dt; car.vx -= gx * k; car.vz -= gz * k; }
+    const lim = sp.bike ? .8 : .3; if (m > lim) { const k = (m - lim) / m * (sp.bike ? 14 : 30) * dt; car.vx -= gx * k; car.vz -= gz * k; }
   }
   { const inH = inHedge(car.x + fx * 1.2, car.z + fz * 1.2) || inHedge(car.x, car.z); if (inH) { const k = car.hedge ? Math.max(0, 1 - .8 * dt) : .8; car.vx *= k; car.vz *= k; if (!car.hedge && G.debris && car === G.player.car) G.debris(car.x + fx, .7, car.z + fz, 8, 0x3f7a3a, car.vx * .4, car.vz * .4, .16); } car.hedge = inH; }   // a hedge slows it
   car.x += car.vx * dt; car.z += car.vz * dt;
@@ -1590,6 +1590,7 @@ export function updatePolice(dt) {
     if (c.hitCar && (c.hitCar === pl.car) && imp > 5 && G.crimeCd <= 0) { G.crimeCd = 6; crime(3, false); } c.hitCar = null;
     if (c.bar) { const blink = Math.floor(G.time * 6) % 2; c.bar[0].visible = !!blink; c.bar[1].visible = !blink; }
     for (const p of G.peds) if (p.h.visible && c.v > 4 && (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < 3.2) knockPed(p, c.vx, c.vz);
+    if (G.hitGangFn && c.v > 4) for (const m of G.gang) if (m.state !== 'down' && m.p.h.visible && !(m.runT > G.time) && (m.x - c.x) ** 2 + (m.z - c.z) ** 2 < 4) { m.runT = G.time + .5; G.hitGangFn(m, Math.min(60, c.v * 3), c.vx * .3, c.vz * .3); }   // a car that runs into a gang member hurts him
     pl.hurtCd = (pl.hurtCd || 0) - dt;
     if (!pl.car && c.v > 5 && d < 2.3 && pl.hurtCd <= 0) { pl.hurtCd = 1; G.copHurt(c.v * (G.stars >= 5 ? 1.4 : .5)); if (G.fling && (G.stars >= 5 || c.v > 9)) G.fling(c.vx, c.vz); }
   }

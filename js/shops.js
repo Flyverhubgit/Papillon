@@ -478,3 +478,4 @@ export function shoot() {
   else if (!any && G.police.length) crime(Math.max(2, G.stars), false);
   return true;
 }
+G.shootDBG = shoot;
