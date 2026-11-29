@@ -566,7 +566,14 @@ function updateCamera(dt) {
   if (G.inside && cpos.y > 2.9) cpos.y = 2.9;
   if (shake > .01) { cpos.x += (Math.random() - .5) * shake * .5; cpos.y += (Math.random() - .5) * shake * .4; cpos.z += (Math.random() - .5) * shake * .5; shake *= Math.pow(.004, dt); }
   if (playing && p.car && G.inCar && !builderOpen) { const c = p.car, e = driverEye(c);   // inside the car: the driver's eyes, mouse looks around
+    if (e && !c.dash) { const d = new T.Group(), dk = new T.MeshStandardMaterial({ color: 0x1b1d21, roughness: .7 }), bx = new T.Mesh(new T.BoxGeometry(.34, .2, 1.7), dk); bx.position.set(e.x + 1.05, e.y - .55, 0); d.add(bx);
+      const hood = new T.Mesh(new T.BoxGeometry(.5, .05, 1.7), dk); hood.position.set(e.x + .9, e.y - .47, 0); d.add(hood);
+      const wh = new T.Mesh(new T.TorusGeometry(.11, .017, 8, 20), new T.MeshStandardMaterial({ color: 0x0e0e10, roughness: .6 })); wh.position.set(e.x + .75, e.y - .2, e.z); wh.rotation.y = Math.PI / 2; wh.rotation.z = 0; wh.rotation.x = 0; wh.rotation.y = Math.PI / 2; d.add(wh); c.dashWheel = wh;
+      const hub = new T.Mesh(new T.CylinderGeometry(.035, .035, .03, 10), dk); hub.rotation.z = Math.PI / 2; hub.position.copy(wh.position); d.add(hub);
+      c.g.add(d); c.dash = d; }
+    if (c.dash) c.dash.visible = true; if (c.dashWheel) c.dashWheel.rotation.z = -(c.steer || 0) * 1.6;
     if (e) { c.g.updateMatrixWorld(true); c.g.localToWorld(e); const pit = Math.max(-.5, Math.min(.5, (.3 - camPitch) * .9)), cp2 = Math.cos(pit); camera.position.copy(e); camera.lookAt(e.x + Math.sin(camYaw) * cp2, e.y + Math.sin(pit), e.z + Math.cos(camYaw) * cp2); if (c.occ && c.occ[0]) (c.occ[0].real ? c.occ[0].h : c.occ[0]).visible = false; return; } }
+  if (G.lastDashCar && (G.lastDashCar !== p.car || !G.inCar) && G.lastDashCar.dash) G.lastDashCar.dash.visible = false; G.lastDashCar = p.car && G.inCar ? p.car : null;
   camera.position.copy(cpos); camera.lookAt(tgt.x, tgt.y + .25, tgt.z);
 }
 
