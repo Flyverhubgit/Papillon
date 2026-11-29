@@ -540,6 +540,59 @@ function updatePlayer(dt) {
 
 /* ---------- camera ---------- */
 const tgt = new T.Vector3(), cpos = new T.Vector3(), stgt = new T.Vector3(); let shake = 0; G.shake = a => { shake = Math.min(1.2, Math.max(shake, a)); };
+
+/* ---------- the inside of a car: dashboard, dials, wheel, doors ---------- */
+function leatherTex() { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); x.fillStyle = '#25272b'; x.fillRect(0, 0, 128, 128); for (let n = 0; n < 900; n++) { x.fillStyle = 'rgba(' + (n % 2 ? '255,255,255' : '0,0,0') + ',' + (.04 + Math.random() * .05) + ')'; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); } const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 1); return t; }
+function buildDash(c, e) {
+  const d = new T.Group(), lt = leatherTex(), L = (col, r, o) => new T.MeshStandardMaterial(Object.assign({ color: col, roughness: r == null ? .7 : r, side: T.DoubleSide }, o || {})),
+    dk = L(0x34363c, .75, { map: lt }), dk2 = L(0x2c2f35, .6), blk = L(0x0b0c0e, .5), chrome = L(0xb9c0c8, .25, { metalness: .8 });
+  const bx = (w, h, l, mat, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, h, l), mat); o.position.set(e.x + x, e.y + y, z); d.add(o); return o; };
+  const prof = (pts, depth, mat, x, y, z, bev) => { const s = new T.Shape(); pts.forEach((p, n) => n ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])); const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2 }); g.translate(0, 0, -depth / 2); const o = new T.Mesh(g, mat); o.position.set(e.x + x, e.y + y, z); d.add(o); return o; };
+  // the dashboard: a real side profile (rises to a lip at the windscreen), swept across the car
+  prof([[.4, -.75], [.4, -.5], [.55, -.42], [.8, -.34], [.98, -.27], [1.08, -.27], [1.12, -.34], [1.12, -.75]], 1.85, dk, 0, 0, 0, .012);
+  prof([[.5, -.4], [.62, -.33], [.82, -.27], [.82, -.4]], .9, dk, 0, 0, e.z, .01).position.x += 0;          // the instrument hood over the driver
+  bx(.02, .002, 1.7, blk, .99, -.255, 0);                                                                    // shadow gap at the windscreen foot
+  for (let k = 0; k < 4; k++) bx(.04, .012, .16, blk, .9, -.265, .05 + k * .2);                              // air vents along the dash
+  bx(.012, .13, .3, L(0x0c1d2b, .2, { emissive: 0x0a2d46, emissiveIntensity: .6 }), .78, -.43, .38);         // a centre screen glowing blue
+  for (let k = 0; k < 3; k++) bx(.012, .02, .03, chrome, .78, -.52, .28 + k * .1);                           // switches
+  // windscreen: pillars (left + right), roof header, a dark sun band, wipers, mirrors
+  const pil = (z, lean) => { const p = bx(.06, 1.05, .07, dk2, .86, .1, z); p.rotation.x = lean; return p; };
+  pil(e.z - .66, .12); pil(e.z + 1.62, -.12);
+  bx(.1, .06, 2.1, dk2, .8, .55, 0);
+  const sunCv = document.createElement('canvas'); sunCv.width = 4; sunCv.height = 64; const sx = sunCv.getContext('2d'), gr = sx.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(20,50,60,.75)'); gr.addColorStop(1, 'rgba(20,50,60,0)'); sx.fillStyle = gr; sx.fillRect(0, 0, 4, 64);
+  const band = new T.Mesh(new T.PlaneGeometry(1.9, .22), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sunCv), transparent: true, depthWrite: false, side: T.DoubleSide })); band.rotation.y = Math.PI / 2; band.position.set(e.x + .78, e.y + .43, 0); d.add(band);
+  for (const z of [-.15, .55]) { const w = bx(.012, .012, .62, blk, .96, -.235, z); w.rotation.y = z < 0 ? -.15 : .1; }
+  bx(.02, .05, .16, dk2, .95, .42, e.z + .48);                                                                  // rear-view mirror
+  const sideMir = z => { const g = new T.Group(); g.position.set(e.x + .75, e.y - .08, z); const hs = new T.Mesh(new T.BoxGeometry(.1, .09, .18), dk2); g.add(hs); const gl = new T.Mesh(new T.BoxGeometry(.005, .075, .15), L(0x7f9aac, .05, { metalness: .9 })); gl.position.x = -.05; g.add(gl); d.add(g); };
+  sideMir(-1.2); sideMir(1.2);
+  // the doors: panel, window sill, armrest, handle
+  for (const s of [-1, 1]) { const z = s < 0 ? -.93 : .93; bx(.9, .55, .06, dk, .15, -.38, z); bx(.9, .04, .08, dk2, .15, -.1, z); bx(.3, .06, .14, dk2, .2, -.32, z - s * .08); bx(.12, .02, .04, chrome, .0, -.25, z - s * .04); }
+  // the steering wheel: leather rim, three spokes, a horn pad, indicator stalks
+  const out = new T.Group(); out.position.set(e.x + .62, e.y - .3, e.z); out.rotation.z = .3; d.add(out);
+  const wh = new T.Group(); wh.rotation.set(0, Math.PI / 2, 0); out.add(wh); c.dashWheel = wh;
+  wh.add(new T.Mesh(new T.TorusGeometry(.17, .03, 14, 36), L(0x15161a, .45, { map: lt })));
+  for (const a of [Math.PI, Math.PI * 2, Math.PI / 2 * 3]) { if (a === Math.PI * 2) { } const sp = new T.Mesh(new T.BoxGeometry(.17, .035, .02), dk2); sp.position.set(Math.cos(a) * .085, Math.sin(a) * .085, 0); sp.rotation.z = a; wh.add(sp); }
+  const pad = new T.Mesh(new T.BoxGeometry(.11, .09, .035), dk2); wh.add(pad); const badge = new T.Mesh(new T.CircleGeometry(.025, 14), chrome); badge.position.z = .02; wh.add(badge);
+  for (const s of [-1, 1]) { const st = new T.Mesh(new T.BoxGeometry(.012, .012, .12), blk); st.position.set(e.x + .55, e.y - .22 + s * .015, e.z + s * .12); st.rotation.y = .2; }   // stalks left out of the wheel group on purpose
+  // the instrument cluster: its own canvas, redrawn with your speed
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192; c.dashCv = cv; c.dashTex = new T.CanvasTexture(cv); c.dashTex.anisotropy = 4;
+  const cl = new T.Mesh(new T.PlaneGeometry(.36, .135), new T.MeshBasicMaterial({ map: c.dashTex })); cl.position.set(e.x + .79, e.y - .29, e.z); cl.rotation.y = -Math.PI / 2; cl.rotation.x = .0; d.add(cl);
+  c.g.add(d); c.dash = d; drawDials(c);
+}
+function drawDials(c) {
+  const x = c.dashCv.getContext('2d'), v = Math.abs(c.v || 0), kmh = v * 3.6, rpm = Math.min(6.8, .8 + (v % 12) * .38 + Math.min(2, v * .05));
+  x.fillStyle = '#05070a'; x.fillRect(0, 0, 512, 192);
+  const dial = (cx, cy, r, val, mx, tickStep, labelStep, redFrom, unit) => {
+    x.strokeStyle = '#2a323b'; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, r + 6, 0, 7); x.stroke();
+    const a0 = Math.PI * .75, span = Math.PI * 1.5;
+    for (let t = 0; t <= mx; t += tickStep) { const a = a0 + t / mx * span, big = t % labelStep === 0; x.strokeStyle = t >= redFrom ? '#ff4b3a' : '#d7e6f2'; x.lineWidth = big ? 3 : 1.5; x.beginPath(); x.moveTo(cx + Math.cos(a) * (r - (big ? 14 : 8)), cy + Math.sin(a) * (r - (big ? 14 : 8))); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.stroke(); if (big) { x.fillStyle = '#e8f1f8'; x.font = '15px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(unit === 'rpm' ? t : t, cx + Math.cos(a) * (r - 28), cy + Math.sin(a) * (r - 28)); } }
+    const a = a0 + Math.min(1, val / mx) * span; x.strokeStyle = '#ff7a3c'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx - Math.cos(a) * 10, cy - Math.sin(a) * 10); x.lineTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12)); x.stroke(); x.fillStyle = '#10151a'; x.beginPath(); x.arc(cx, cy, 8, 0, 7); x.fill();
+  };
+  dial(110, 100, 78, kmh, 240, 10, 40, 999, 'kmh'); dial(402, 100, 78, rpm, 8, .5, 1, 6.5, 'rpm');
+  x.fillStyle = '#0b1218'; x.fillRect(206, 52, 100, 80); x.fillStyle = '#7fe3a0'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(Math.round(kmh), 256, 82); x.font = '14px sans-serif'; x.fillStyle = '#8fa3b5'; x.fillText('km/h', 256, 112);
+  x.fillStyle = '#ffb347'; x.fillRect(214, 140, 16, 8); x.fillStyle = '#3fb950'; x.fillRect(236, 140, 16, 8); x.fillStyle = '#4aa3ff'; x.fillRect(258, 140, 16, 8);
+  c.dashTex.needsUpdate = true;
+}
 function updateCamera(dt) {
   const p = G.player; let want;
   if (builderOpen) { if (!mouseDown && lookT.id === null) camYaw += dt * .25; tgt.set(p.x, 1.0, p.z); want = 3.5; camPitch = .1; camDist = want; }
@@ -566,30 +619,11 @@ function updateCamera(dt) {
   if (G.inside && cpos.y > 2.9) cpos.y = 2.9;
   if (shake > .01) { cpos.x += (Math.random() - .5) * shake * .5; cpos.y += (Math.random() - .5) * shake * .4; cpos.z += (Math.random() - .5) * shake * .5; shake *= Math.pow(.004, dt); }
   if (playing && p.car && G.inCar && !builderOpen) { const c = p.car, e = driverEye(c);   // inside the car: the driver's eyes, mouse looks around
-    if (e && !c.dash) { const d = new T.Group(), M = (col, r) => new T.MeshStandardMaterial({ color: col, roughness: r == null ? .75 : r, side: T.DoubleSide }), dk = M(0x1a1c20), dk2 = M(0x26292f), bx = (w, h, l, mat, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, h, l), mat); o.position.set(e.x + x, e.y + y, z); d.add(o); return o; };
-      bx(.55, .22, 1.8, dk, 1.0, -.38, 0).rotation.z = -.12;                                   // the dashboard top, sloping down towards you
-      bx(.3, .1, 1.8, dk2, .72, -.46, 0);                                                      // the lower panel
-      bx(.12, .035, 1.3, M(0x090a0c), .86, -.25, 0);                                           // a dark strip along the windscreen foot
-      for (let k = 0; k < 4; k++) bx(.02, .035, .17, M(0x0a0a0c), .93, -.28, 0.1 + k * .22);   // air vents, centre of the dash
-      bx(.05, .15, .34, M(0x0c1722, .3), .97, -.3, .35);                                       // a small centre screen
-      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; c.dashCv = cv; c.dashTex = new T.CanvasTexture(cv);
-      const cl = new T.Mesh(new T.PlaneGeometry(.34, .126), new T.MeshBasicMaterial({ map: c.dashTex, side: T.DoubleSide })); cl.position.set(e.x + .8, e.y - .26, e.z); cl.rotation.y = -Math.PI / 2; cl.rotation.x = .0; cl.rotation.z = 0; cl.rotation.y = -Math.PI / 2; d.add(cl);   // the dials, facing you
-      bx(.05, 1.0, .06, dk, .82, .06, e.z - .72).rotation.x = .0;                               // the left windscreen pillar
-      bx(.05, 1.0, .06, dk, .82, .06, e.z + 1.4).rotation.x = .0;                               // the right windscreen pillar
-      bx(.1, .05, 2.2, dk, .7, .52, 0);                                                      // the roof edge above the windscreen
-      const mir = bx(.03, .06, .2, dk, .9, .33, e.z + .48);                                    // the rear-view mirror
-      const out = new T.Group(); out.position.set(e.x + .62, e.y - .3, e.z); out.rotation.z = .3; d.add(out);   // the steering wheel, tilted back
-      const wh = new T.Group(); wh.rotation.set(0, Math.PI / 2, 0); out.add(wh); c.dashWheel = wh;
-      const rim = new T.Mesh(new T.TorusGeometry(.17, .024, 10, 28), M(0x101114, .55)); wh.add(rim);
-      for (const a of [0, 2.1, 4.2]) { const sp = new T.Mesh(new T.BoxGeometry(.2, .03, .02), dk2); sp.position.set(Math.cos(a) * .1, Math.sin(a) * .1, 0); sp.rotation.z = a; wh.add(sp); }
-      const hub = new T.Mesh(new T.CylinderGeometry(.05, .05, .03, 12), dk2); hub.rotation.x = Math.PI / 2; wh.add(hub);
-      c.g.add(d); c.dash = d; }
-    if (c.dashCv) { c.dashT = (c.dashT || 0) - 1; if (c.dashT <= 0) { c.dashT = 4; const x = c.dashCv.getContext('2d'), kmh = Math.abs(c.v || 0) * 3.6;
-      x.fillStyle = '#07090c'; x.fillRect(0, 0, 256, 96);
-      for (const [cx, lab, val, mx] of [[64, 'km/h', kmh, 240], [192, 'rpm', 1 + Math.min(5.5, (Math.abs(c.v || 0) % 14) * .4 + .8), 7]]) { x.strokeStyle = '#8fa3b5'; x.lineWidth = 3; x.beginPath(); x.arc(cx, 52, 36, Math.PI * .8, Math.PI * 2.2); x.stroke(); const a = Math.PI * .8 + Math.min(1, val / mx) * Math.PI * 1.4; x.strokeStyle = '#ff5a3c'; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, 52); x.lineTo(cx + Math.cos(a) * 32, 52 + Math.sin(a) * 32); x.stroke(); x.fillStyle = '#cfe0ee'; x.font = '12px sans-serif'; x.textAlign = 'center'; x.fillText(lab, cx, 80); }
-      x.font = 'bold 14px sans-serif'; x.fillStyle = '#9fe7a6'; x.fillText(Math.round(kmh), 64, 56); c.dashTex.needsUpdate = true; } }
+    if (e && !c.dash) { buildDash(c, e); }
+    if (c.dashCv) { c.dashT = (c.dashT || 0) - 1; if (c.dashT <= 0) { c.dashT = 4; drawDials(c); } }
     if (c.dash) c.dash.visible = true; if (c.dashWheel) c.dashWheel.rotation.z = -(c.steer || 0) * 1.6;
-    if (e) { c.g.updateMatrixWorld(true); c.g.localToWorld(e); const pit = Math.max(-.5, Math.min(.5, (.3 - camPitch) * .9)), cp2 = Math.cos(pit); camera.position.copy(e); camera.lookAt(e.x + Math.sin(camYaw) * cp2, e.y + Math.sin(pit), e.z + Math.cos(camYaw) * cp2); if (c.occ && c.occ[0]) (c.occ[0].real ? c.occ[0].h : c.occ[0]).visible = false; return; } }
+    if (e) { c.g.updateMatrixWorld(true); c.g.localToWorld(e); const pit = Math.max(-.5, Math.min(.5, (.3 - camPitch) * .9)), cp2 = Math.cos(pit); { const sp = Math.min(1, Math.abs(c.v || 0) / 30), tt = G.time; e.y += Math.sin(tt * 23) * .0035 * sp + Math.sin(tt * 7.3) * .004 * sp; e.x += Math.sin(tt * 17) * .002 * sp; }
+      camera.position.copy(e); camera.lookAt(e.x + Math.sin(camYaw) * cp2, e.y + Math.sin(pit), e.z + Math.cos(camYaw) * cp2); camera.rotateZ(-(c.steer || 0) * Math.min(1, Math.abs(c.v || 0) / 25) * .035); if (c.occ && c.occ[0]) (c.occ[0].real ? c.occ[0].h : c.occ[0]).visible = false; return; } }
   if (G.lastDashCar && (G.lastDashCar !== p.car || !G.inCar) && G.lastDashCar.dash) G.lastDashCar.dash.visible = false; G.lastDashCar = p.car && G.inCar ? p.car : null;
   camera.position.copy(cpos); camera.lookAt(tgt.x, tgt.y + .25, tgt.z);
 }
