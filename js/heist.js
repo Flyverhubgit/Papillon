@@ -186,6 +186,10 @@ export function updateHeist(dt) {
   if (G.inv && G.inv.heist && !lair) buildLair();
   if (!bigPeach) { const m = G.gang.find(g => g.g.name === 'The Peaches'); if (m) makeBig(m); }
   if (!lights.length) buildLights();
+  if (lair) for (const h of G.helis) {   // the lair pad is a repair bay: any helicopter that sits on it is fixed up
+    if (h.dead || h.air || !(h.hp < 100) || Math.hypot(h.x - (LAIR.x + 2), h.z - LAIR.z) > 7 || Math.abs(h.y - lair.top) > 2) continue;
+    h.hp = Math.min(100, h.hp + dt * 12); h.warned = false; if (h.hp >= 100 && G.say) G.say('Helicopter fully repaired by your crew', 3);
+  }
   updateLights(dt);
   while (lines.length && lines[0].at <= t) lines.shift().fn();
   const p = G.player, near = (o, d) => Math.hypot(p.x - o.x, p.z - o.z) < d;
