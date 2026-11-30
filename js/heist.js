@@ -4,10 +4,10 @@
 // fly the package to the roof of the tallest tower where Corbeau waits with his guards. He takes it like a mob boss, and you get the little
 // fort island as a lair, with a black-and-gold helicopter parked on its roof.
 import * as T from 'three';
-import { G, AIRPORT, landHeight, addBox, solidAt } from './world.js';
-import { addMarker, markers, saveGame } from './shops.js';
+import { G, AIRPORT, landHeight, addBox, solidAt, onRoad } from './world.js';
+import { addMarker, markers, saveGame, storeCar, garageMenu } from './shops.js';
 import { makeNPC, playAnim, crime } from './actors.js';
-import { makeAttackHeli, newPlane } from './craft.js';
+import { makeAttackHeli, newPlane, newBoat } from './craft.js';
 import { angerGangs } from './gangs.js';
 
 const PAY = 15000;
@@ -159,11 +159,40 @@ function buildLair() {
       { label: 'Go up to the roof', fn: () => { const p = G.player; p.x = p.px = LAIR.x - 4; p.z = p.pz = LAIR.z + 3; p.y = top + .3; return true; } },
       { label: 'Save the game', fn: () => { saveGame(); G.say('Game saved', 2); return true; } },
       { label: 'Sleep until morning', fn: () => { G.hour = 7; saveGame(); G.say('You slept in the fort. It is morning.', 3); return true; } }]); } });
-  lair.top = top;
+  lair.top = top; buildMainland();
+}
+// The lair's garage and pier on the mainland coast (the cars cannot cross the sea): store cars there (4 places), and a black-and-gold speedboat waits to take you over.
+// A second boat is moored at the island's own jetty for the way back.
+const GAR = { x: -178, z: -52 }, PIER = { x: -169, z: -44 }, ISLE_DOCK = { x: -474, z: 70 };
+let boatA = null, boatB = null, boatT = 0;
+function paintBoat(b) { b.g.traverse(o => { if (o.isMesh && o.material && o.material.color) { const k = o.material.color.getHex(); if (k === 0xf4f3ee) { o.material = o.material.clone(); o.material.color.setHex(0x1b1d24); } else if (k === 0x7a2a22) { o.material = o.material.clone(); o.material.color.setHex(0xc9a227); } } }); b.lair = true; return b; }
+function buildMainland() {
+  const gy = 0, g = new T.Group(); G.scene.add(g); lair.add(g);
+  const wall = M(0x2a2d35), gold = M(0xc9a227), floorY = Math.max(gy, 0);
+  box(g, 11, 4.6, 8, wall, GAR.x + 7, floorY + 2.3, GAR.z); box(g, 11.4, .3, 8.4, gold, GAR.x + 7, floorY + 4.75, GAR.z);
+  box(g, .2, 3.6, 5.6, M(0x15161a), GAR.x + 12.55, floorY + 1.9, GAR.z); box(g, .3, .3, 5.8, gold, GAR.x + 12.6, floorY + 3.8, GAR.z);   // the roller door, in front
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = '#15151a'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#c9a227'; c.font = 'bold 40px sans-serif'; c.textAlign = 'center'; c.fillText('THE LAIR', 128, 46);
+  const sign = new T.Mesh(new T.PlaneGeometry(5, 1.25), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv) })); sign.position.set(GAR.x + 12.8, floorY + 4.1, GAR.z); sign.rotation.y = Math.PI / 2; g.add(sign);
+  addBox(GAR.x + 1.5, GAR.z - 4, GAR.x + 12.5, GAR.z + 4, floorY + 4.6);
+  // jetty: planks out over the water in front of the garage, mooring posts either side
+  for (let i = 0; i < 8; i++) box(g, 4, .25, 2.2, M(0x8a6238), PIER.x, .55, PIER.z + 1 + i * 2.3);
+  for (let i = 0; i < 4; i++) { box(g, .35, 1.4, .35, M(0x5a4228), PIER.x - 2.1, -.1, PIER.z + 2 + i * 4.6); box(g, .35, 1.4, .35, M(0x5a4228), PIER.x + 2.1, -.1, PIER.z + 2 + i * 4.6); }
+  addMarker({ x: GAR.x + 18, z: GAR.z, car: true, type: 'garage', icon: 'P', id: 'lair', fx: GAR.x + 15, fz: GAR.z + 9, text: 'LAIR GARAGE', color: 0xc9a227, onEnter: storeCar });
+  addMarker({ x: GAR.x + 15, z: GAR.z + 9, type: 'garage', icon: 'P', id: 'lair', cx: GAR.x + 19, cz: GAR.z, ch: Math.PI / 2, text: 'LAIR GARAGE', color: 0xc9a227, onEnter: garageMenu });
+  addMarker({ x: PIER.x, z: PIER.z - 1.5, type: 'story', icon: '⚓', text: 'LAIR BOAT', color: 0xc9a227, onEnter: () => { G.say('Your speedboat is moored at the pier. Get in (E) and sail west to the fort island. The lair garage is right beside it.', 5); } });
+}
+function boats(dt) {
+  boatT -= dt; if (boatT > 0) return; boatT = 6;
+  for (const [ref, x, z, h] of [['A', PIER.x + 5.5, PIER.z + 8, Math.PI], ['B', ISLE_DOCK.x, ISLE_DOCK.z + 2, -Math.PI / 2]]) {
+    const b = ref === 'A' ? boatA : boatB; if (b && G.boats.includes(b) && !(b.hp <= 0)) continue;
+    if (Math.hypot(G.player.x - x, G.player.z - z) < 60) continue;       // do not pop one up in front of you
+    const nb = paintBoat(newBoat(x, z, h)); if (ref === 'A') boatA = nb; else boatB = nb;
+  }
 }
 
 /* ---------- setup and the per-frame update ---------- */
 export function setupHeist() {
+  G.onRoadDBG = onRoad;
   makeGiver(); makeBoss(); bag = new T.Mesh(new T.BoxGeometry(.5, .3, .35), M(0xf28a1e, { emissive: 0xf28a1e, emissiveIntensity: .5 })); bag.visible = false; G.scene.add(bag);
   G.heistInfo = () => (st === 'idle' ? null : { name: 'The Peaches Job', pay: PAY, text: hudText(), marks: [] });
   G.heistDBG = { get st() { return st; }, set st(v) { st = v; }, get hasPkg() { return hasPkg; }, set hasPkg(v) { hasPkg = v; }, begin, takePackage, handover, finish, buildLair, get lair() { return lair; }, get boss() { return boss; }, PAD, BOSS, LAIR, ISL, SPLASH, PKG, reset };
@@ -186,6 +215,7 @@ export function updateHeist(dt) {
   if (G.inv && G.inv.heist && !lair) buildLair();
   if (!bigPeach) { const m = G.gang.find(g => g.g.name === 'The Peaches'); if (m) makeBig(m); }
   if (!lights.length) buildLights();
+  if (lair) boats(dt);
   if (lair) for (const h of G.helis) {   // the lair pad is a repair bay: any helicopter that sits on it is fixed up
     if (h.dead || h.air || !(h.hp < 100) || Math.hypot(h.x - (LAIR.x + 2), h.z - LAIR.z) > 7 || Math.abs(h.y - lair.top) > 2) continue;
     h.hp = Math.min(100, h.hp + dt * 12); h.warned = false; if (h.hp >= 100 && G.say) G.say('Helicopter fully repaired by your crew', 3);

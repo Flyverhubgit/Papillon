@@ -268,19 +268,20 @@ function scrap() {
 }
 // The garage that comes with every flat you own: drive into the ring to store a car, walk into the small ring to take one out.
 const CARNAME = { sedan: 'Sedan', hatch: 'Hatchback', sports: 'Sports car', muscle: 'Muscle car', pickup: 'Pickup', coupe: 'Coupe', jeep: 'Jeep', rally: 'Rally car', ghini: 'Supercar', mobil: 'Classic cruiser', italia: 'GT coupe', fenyr: 'Hypercar', psx1: 'Station wagon', psx2: 'Hot rod', psx3: 'Compact', psx4: 'Minivan', psx7: 'Wagon', psx8: 'Delivery van', van: 'Van', bus: 'Bus', ambulance: 'Ambulance', army: 'Army van', taxi: 'Taxi', police: 'Police car', truck: 'Truck', tank: 'Tank', bike: 'Motorbike' };
-function storeCar(m) {
+const ownsGarage = m => m.id === 'lair' ? !!G.inv.heist : G.inv.flats.includes(m.id), garageRoom = () => G.inv.flats.length * 2 + (G.inv.heist ? 4 : 0);
+export function storeCar(m) {
   const p = G.player, c = p.car; if (!c) return;
-  if (!G.inv.flats.includes(m.id)) { G.say('This garage belongs to the flat. Buy the flat to use it.', 3); return; }
-  const room = G.inv.flats.length * 2; if (G.inv.garage.length >= room) { G.say('Your garage is full (' + room + ' cars). Take one out first.', 3); return; }
+  if (!ownsGarage(m)) { G.say('This garage belongs to the flat. Buy the flat to use it.', 3); return; }
+  const room = garageRoom(); if (G.inv.garage.length >= room) { G.say('Your garage is full (' + room + ' cars). Take one out first.', 3); return; }
   if (G.stars > 0) { G.say('Not with the police on your tail.', 2); return; }
   G.inv.garage.push({ type: c.type, col: c.g.children[0].material.color.getHex() });
   p.car = null; p.x = m.fx; p.z = m.fz; p.speed = 0; if (G.bombCar === c) G.bombCar = null; removeCar(c); spawnTraffic(); if (G.sfx) G.sfx.door();
   G.say((CARNAME[c.type] || 'Car') + ' stored. Walk into the garage ring to take it out.', 4); saveGame();
 }
-function garageMenu(m) {
-  if (!G.inv.flats.includes(m.id)) { G.say('This garage belongs to the flat. Buy the flat to use it.', 3); return; }
+export function garageMenu(m) {
+  if (!ownsGarage(m)) { G.say('This garage belongs to the flat. Buy the flat to use it.', 3); return; }
   if (!G.inv.garage.length) { G.say('Your garage is empty. Drive a car into the big ring to store it.', 4); return; }
-  G.menu('Your garage', G.inv.garage.length + ' of ' + G.inv.flats.length * 2 + ' places used', G.inv.garage.map((g, i) => ({ label: 'Take out the ' + (CARNAME[g.type] || 'car').toLowerCase(), fn: () => {
+  G.menu('Your garage', G.inv.garage.length + ' of ' + garageRoom() + ' places used', G.inv.garage.map((g, i) => ({ label: 'Take out the ' + (CARNAME[g.type] || 'car').toLowerCase(), fn: () => {
     if (G.cars.some(c => Math.hypot(c.x - m.cx, c.z - m.cz) < 4)) { G.say('Something is parked in front of the garage.', 3); return; }
     G.inv.garage.splice(i, 1); const c = newCar(g.type, g.col); c.x = m.cx; c.z = m.cz; c.h = m.ch; c.used = true; c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.h; saveGame(); G.say('Your car is on the street.', 3); return true;
   } })));

@@ -20,7 +20,7 @@ const label = (text, bg, fg) => { const c = document.createElement('canvas'); c.
 const cyl = (r, len, mat, x, y, z, axis) => { const m = new T.Mesh(new T.CylinderGeometry(r, r, len, 10), mat); if (axis === 'x') m.rotation.z = Math.PI / 2; else if (axis === 'z') m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true; return m; };
 // A motor boat. Forward is +x. The hull is a real boat shape: a dark underwater part, coloured sides, a white rim round an open cockpit,
 // a covered bow with a rail, a windscreen, a wheel and seats, and an outboard motor on the stern. police = the police launch.
-function newBoat(x, z, h, color, police) {
+export function newBoat(x, z, h, color, police) {
   const g = new T.Group(), L = 6.4, SX = L / 2, SZ = L / 2 * 1.05, put = (geo, mat, y, hgt, sx = 1, sz = 1) => { const m = new T.Mesh(geo, mat); m.scale.set(SX * sx, hgt, SZ * sz); m.position.y = y; m.castShadow = true; g.add(m); return m; };
   const white = M(0xf4f3ee, { roughness: .35 }), dark = M(0x22252b), wood = M(0x9a6a3a, { roughness: .7 }), steel = M(0xb9c0c8, { roughness: .3, metalness: .5 }), glass = M(0x9fd0e8, { roughness: .1, transparent: true, opacity: .5 }), seat = M(police ? 0x2a2f3a : 0xe9e4d6);
   put(keelGeo, M(police ? 0x10182e : 0x7a2a22, { roughness: .6 }), -.78, .3, .97);            // under the water
