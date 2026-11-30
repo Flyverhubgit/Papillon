@@ -49,10 +49,10 @@ const MAT = c => new T.MeshStandardMaterial({ color: c, roughness: .85 });
 function bx(g, w, h, d, c, x, y, z) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), MAT(c)); m.position.set(x, y, z); m.castShadow = false; g.add(m); return m; }
 function cy(g, r, h, c, x, y, z, r2) { const m = new T.Mesh(new T.CylinderGeometry(r2 === undefined ? r : r2, r, h, 12), MAT(c)); m.position.set(x, y, z); g.add(m); return m; }
 // a pavement table with two chairs and a parasol; returns the two seat spots (world) so people can sit
-function cafeTable(m, L, out, lat, col) {
+function cafeTable(m, L, out, lat, col, noPar) {
   const p = at(m, L, out, lat), g = new T.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(L.sx, L.sz); G.scene.add(g);
   cy(g, .45, .05, 0xf2efe6, 0, .76, 0); cy(g, .04, .74, 0x2a2c30, 0, .37, 0); cy(g, .22, .03, 0x2a2c30, 0, .02, 0);
-  const par = cy(g, 1.2, .4, col, 0, 2.3, 0, .05); par.scale.y = 1; cy(g, .03, 2.1, 0xd9d2c0, 0, 1.05, .0);
+  if (!noPar) { const par = cy(g, 1.2, .4, col, 0, 2.3, 0, .05); par.scale.y = 1; cy(g, .03, 2.1, 0xd9d2c0, 0, 1.05, .0); }
   const seats = [];
   for (const s of [-1, 1]) { bx(g, .4, .05, .4, 0x3a2f28, s * .78, .45, 0); bx(g, .05, .4, .4, 0x3a2f28, s * .97, .65, 0); for (const [dx, dz] of [[-.15, -.15], [.15, -.15], [-.15, .15], [.15, .15]]) bx(g, .04, .43, .04, 0x2a2c30, s * .78 + dx, .22, dz); seats.push({ x: p.x + Math.cos(g.rotation.y) * s * .78, z: p.z - Math.sin(g.rotation.y) * s * .78, s }); }
   return { seats, yaw: g.rotation.y };
@@ -84,6 +84,8 @@ export function dressPlaces() {
 
     } else if (m.type === 'food' && L.tr > 3.6) {   // the cafe: tables with parasols on the pavement, and people having coffee
       for (const [lat, col] of [[-2.8, 0xb3362e], [2.8, 0x2f5f9f]]) { const t = cafeTable(m, L, 2.4, lat, col); sitter(t.seats[0], t.yaw); if (Math.random() < .8) sitter(t.seats[1], t.yaw); }
+    } else if (m.type === 'food' && L.tr > 1.9) {   // a narrow pavement: small bistro tables right against the wall, no parasol
+      for (const [lat, col] of [[-2.3, 0xb3362e], [2.3, 0x2f5f9f]]) { const t = cafeTable(m, L, Math.min(1.25, L.tr - .75), lat, col, true); sitter(t.seats[0], t.yaw); if (Math.random() < .7) sitter(t.seats[1], t.yaw); }
     } else if (m.type === 'bar') {   // the bar: drinkers smoking and talking on the pavement
       for (const [out, lat] of [[1.9, -2.2], [2.3, -1.5], [1.9, 2.4]]) stand(m, L, 'drinker', out, lat);
     } else if (m.type === 'cloth') {   // the clothes shop: a rail of clothes on the pavement and a few shoppers
