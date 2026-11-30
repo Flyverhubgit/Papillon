@@ -332,7 +332,7 @@ function retargetXP(ref, srcT) {
   return { clips: out, hold };
 }
 export const xpKeys = sex => XP[sex === 'w' || sex === 'f' ? 'f' : 'm'].map(e => e.key);
-G.smoothDBG = r => smoothNormals(r); G.dressDBG = (n, k) => dressUp(n, k); G.lookOptionsDBG = s => lookOptions(s); G.syncOccDBG = c => syncOcc(c); G.newPersonDBG = (k, l) => newPerson(k, l); G.animDBG = (p, n, o, t) => anim(p, n, o, t); G.xpKeysDBG = sx => xpKeys(sx); G.copKeyDBG = () => copKey();
+G.smoothDBG = r => smoothNormals(r); G.dressDBG = (n, k) => dressUp(n, k); G.lookOptionsDBG = s => lookOptions(s); G.syncOccDBG = c => syncOcc(c); G.newPersonDBG = (k, l) => newPerson(k, l); G.animDBG = (p, n, o, t) => anim(p, n, o, t); G.xpKeysDBG = sx => xpKeys(sx); G.copKeyDBG = () => copKey(); G.animDBG = (n, k, o, t) => anim(n, k, o, t);
 // uniforms for the classic figures: a cap or helmet and a badge, so police, fire crews and soldiers are easy to tell apart
 export function copLook() { const o = lookOptions('m'), f = a => a.find(n => n.startsWith('Suit_')) || a.find(n => n.startsWith('Casual_')) || a[0]; return { head: f(o.head), body: f(o.body), legs: f(o.legs), feet: f(o.feet), skin: pick([0xf1c9a5, 0xc68642, 0x8d5524, 0xe0ac7e]), hair: pick([0x1c1410, 0x4a2f1a, 0x101010]), top: 0x3d78e6, bottom: 0x1a2a5c }; }
 const uMat = {}, uM = (c, rough) => uMat[c] || (uMat[c] = new T.MeshStandardMaterial({ color: c, roughness: rough === undefined ? .6 : rough, metalness: .1 }));

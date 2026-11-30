@@ -610,7 +610,7 @@ function updateCamera(dt) {
   }
   const xh = playing && !p.car && !p.ride && !p.swim && !menuOpen && GUNS[G.weapon] && !GUNS[G.weapon].melee; if (xhEl && xh !== xhEl.shown) { xhEl.shown = xh; xhEl.style.display = xh ? 'block' : 'none'; }
   if (p.car || p.ride) { G.aim = false; G.shoulder = shoulder = 0; }
-  if (playing && !builderOpen) { const far = stgt.distanceToSquared(tgt) > 36, k = far ? 1 : Math.min(1, dt * (p.car || p.ride ? 14 : 11)); stgt.x += (tgt.x - stgt.x) * k; stgt.z += (tgt.z - stgt.z) * k; stgt.y += (tgt.y - stgt.y) * (far ? 1 : Math.min(1, dt * 7)); tgt.copy(stgt); } else stgt.copy(tgt);
+  if (playing && !builderOpen) { const far = stgt.distanceToSquared(tgt) > 36, k = far || !(p.car || p.ride) ? 1 : Math.min(1, dt * 14);   /* on foot the camera sticks to you: smoothing it made you slide forward and back when frame times wobble */ stgt.x += (tgt.x - stgt.x) * k; stgt.z += (tgt.z - stgt.z) * k; stgt.y += (tgt.y - stgt.y) * (far ? 1 : Math.min(1, dt * 7)); tgt.copy(stgt); } else stgt.copy(tgt);
   const cp = Math.cos(camPitch), ox = -Math.sin(camYaw) * cp, oy = Math.sin(camPitch), oz = -Math.cos(camYaw) * cp;
   let d = want;
   if (playing && tgt.y < 9 && !p.ride && !p.swim && !p.isle) for (let s = .15; s <= 1.001; s += .085) { const x = tgt.x + ox * want * s, z = tgt.z + oz * want * s, y = tgt.y + oy * want * s; if (y < 9 && solidAt(x, z)) { d = Math.max(p.car ? 3 : 1.2, want * (s - .1)); break; } }
