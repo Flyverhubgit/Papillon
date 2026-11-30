@@ -926,7 +926,15 @@ export function buildWorld(scene, models) {
   rockHill(scene, -400, -250, 75, 16, 6.3, 0x93a060, true);
   for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 14 + (i % 3) * 9, x = -400 + Math.cos(a) * d, z = -250 + Math.sin(a) * d, y = landHeight(x, z); if (y > 1) palm(x, z, 5 + (i % 3), y - .4); }
   if (NATOK) { scatter(-425, -275, -375, -225, 77, 'park'); }
-  { const y = landHeight(-400, -250); SB.setT(-400, y - .3, -250, .6); SB.box(WOOD, 5, 2.6, 4, 0, 1.3, 0); SB.box(TILE, 5.8, .3, 4.8, 0, 2.75, 0); SB.box(DARK, 1, 1.9, .1, 0, .95, 2.03); }
+  { const y = landHeight(-400, -250), X = -400, Z = -250; SB.setT(X, y - .3, Z, 0);   // the island hut: real walls with a doorway, a floor, a roof and a few things inside
+    const W = .16; SB.box(WOOD, 5, .12, 4, 0, .06, 0);                                       // floor
+    SB.box(WOOD, 5, 2.6, W, 0, 1.3, -2 + W / 2); SB.box(WOOD, W, 2.6, 4, -2.5 + W / 2, 1.3, 0); SB.box(WOOD, W, 2.6, 4, 2.5 - W / 2, 1.3, 0);   // back, left, right
+    SB.box(WOOD, 2, 2.6, W, -1.5, 1.3, 2 - W / 2); SB.box(WOOD, 2, 2.6, W, 1.5, 1.3, 2 - W / 2); SB.box(WOOD, 1, .7, W, 0, 2.25, 2 - W / 2);       // front, with a doorway in the middle
+    SB.box(TILE, 5.8, .3, 4.8, 0, 2.75, 0);                                                   // roof
+    SB.box(DARK, .06, 1.9, .8, .5, .95, 2.35);                                                // the door, swung open against the outside wall
+    SB.box(DARK, 1.9, .3, .9, -1.4, .3, -1.3); SB.box(WHITE, 1.8, .12, .8, -1.4, .5, -1.3);    // a bunk
+    SB.box(WOOD, .9, .08, .9, 1.4, .75, -1.2); SB.box(DARK, .08, .7, .08, 1.0, .4, -1.6); SB.box(DARK, .08, .7, .08, 1.8, .4, -.8);   // a table
+    for (const [x0, z0, x1, z1] of [[-2.5, -2, 2.5, -2 + W], [-2.5, -2, -2.5 + W, 2], [2.5 - W, -2, 2.5, 2], [-2.5, 2 - W, -.5, 2], [.5, 2 - W, 2.5, 2]]) { addBox(X + x0, Z + z0, X + x1, Z + z1, y + 2.6); } }
   armyBase(scene);
   jail(scene);
   signs.push({ x: 95, y: 5.4, z: -74.7, ry: 0, w: 7, name: 'POLICE STATION', bg: '#17409a', fg: '#ffffff' });

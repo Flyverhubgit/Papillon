@@ -14,7 +14,7 @@ const WP = [{ x: JAIL.x + 5, z: JAIL.z - 125, t: 'ROW NORTH' }, { x: COAST + 12,
 let st = 'idle', cool = 0, hud = null, goalM = null, dega = null, canoe = null, canoeHome = null, hideT = 0, wpI = 0, koM = null;
 let beam = null, spot = null, lightA = 0, seenCd = 0;
 let hasPipe = false, pipeGround = null, pipeHand = null, notice = 0, baseYaw = null;
-const PIPE = () => ({ x: JAIL.x - 20, z: JAIL.z - 16 });
+const PIPE = () => ({ x: JAIL.x - 12, z: JAIL.z });   // out in the open part of the yard, in plain sight of where you start
 const drop = m => { if (!m) return; G.scene.remove(m.mesh, m.sprite); const i = markers.indexOf(m); if (i >= 0) markers.splice(i, 1); };
 function setHud(s) { if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(20,24,32,.72);color:#fff;font:600 14px system-ui,sans-serif;pointer-events:none;z-index:6;display:none'; document.body.appendChild(hud); } hud.textContent = s || ''; hud.style.display = s ? 'block' : 'none'; }
 const stars = n => { if (G.stars < n) { G.stars = n; if (G.onStars) G.onStars(); } G.lostT = 0; };   // the search party never loses you

@@ -51,7 +51,7 @@ function carBody(c, kind, wheels) {
   const desc = (kind === 'kin' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(c.x, gy + rideY + .02, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
   if (kind !== 'kin') desc.setLinvel(c.vx || 0, 0, c.vz || 0).setLinearDamping(.05).setAngularDamping(wheels ? .5 : .8).setCcdEnabled(true);
   const body = world.createRigidBody(desc), m = sp.bike ? 230 : sp.L * sp.W * 150 * (sp.tank ? 6 : 1);   // a motorbike is light, a tank weighs as much as six cars
-  if (sp.bike && wheels) { body.setEnabledRotations(false, true, false, true); body.setAngularDamping(3); }   // with somebody on it a motorbike is held upright (the lean you see is drawn on top); left alone it can fall over
+  if (sp.bike && wheels) { body.setEnabledRotations(false, true, true, true); body.setAngularDamping(14); }   // with somebody on it a motorbike is held upright (the lean you see is drawn on top); left alone it can fall over
   const col = wheels ? R.ColliderDesc.cuboid(hx, hy, hz) : R.ColliderDesc.cuboid(hx, hy + .17, hz).setTranslation(0, -.17, 0);   // without wheels the box reaches down to the road
   // traffic on its lane and cars standing untouched in their parking place pass through each other: a driver squeezing past must not shove a parked car into the road
   const parked = kind === 'dyn' && !!(c.slot && c.slot.car === c && !c.used);
@@ -84,13 +84,13 @@ G.physDrive = (c, thr, steer, hb, dt) => {
   const e = carBody(c, 'dyn', true), vc = e.vc, sp = c.spec, v = e.body.linvel(), r = e.body.rotation();
   tmpQ.set(r.x, r.y, r.z, r.w); tmpV.set(1, 0, 0).applyQuaternion(tmpQ); const fwd = v.x * tmpV.x + v.y * tmpV.y + v.z * tmpV.z, av = Math.abs(fwd);
   let engine = 0, brake = 0; thr = Math.max(-1, Math.min(1.4, thr));
-  if (thr > 0) { if (fwd < -1) brake = e.m * .03; engine = thr * e.m * sp.acc * 1.2 * Math.max(0, 1 - Math.pow(av / (sp.max * 1.03), 2)); }
+  if (thr > 0) { if (fwd < -1) brake = e.m * .03; engine = thr * e.m * sp.acc * 1.2 * (sp.bike ? 1.1 : 1) * Math.max(0, 1 - Math.pow(av / (sp.max * 1.03), 2)); }   // a bike has less weight to push up a hill, so a bit more punch keeps it from stalling on slopes
   else if (thr < 0) { if (fwd > 1.5) brake = e.m * .03 * -thr; else engine = thr * e.m * sp.acc * .8 * Math.max(0, 1 - av / (sp.max * .3)); }
   else brake = e.m * .009;
   const ang = -steer * (sp.bike ? .42 / (1 + av * .16) : .6 / (1 + av * .085));   // less lock the faster you go, and a motorbike turns by leaning more than by steering
   e.steer += (ang - e.steer) * Math.min(1, dt * 8); vc.setWheelSteering(0, e.steer); vc.setWheelSteering(1, e.steer);
   const wet = 1 - .3 * (G.wet || 0);
-  for (let i = 0; i < 4; i++) { const rear = i >= 2; vc.setWheelEngineForce(i, rear ? engine * .5 * ENG : 0); vc.setWheelBrake(i, rear && hb ? e.m * .05 : brake); vc.setWheelFrictionSlip(i, (rear ? (hb ? 1.0 : 3.0) : 3.4) * wet); }
+  for (let i = 0; i < 4; i++) { const rear = i >= 2; vc.setWheelEngineForce(i, rear ? engine * .5 * ENG : 0); vc.setWheelBrake(i, rear && hb ? e.m * .05 : brake); vc.setWheelFrictionSlip(i, (rear ? (hb ? 1.0 : sp.bike ? 6 : 3.0) : 3.4) * wet); }
   // extra grip: the sideways part of the speed fades out by itself (not with the handbrake, so you can still drift on purpose)
   if (!sp.bike && !sp.tank && !hb && av > 3) { tmpV2.set(0, 0, 1).applyQuaternion(tmpQ); const lat = v.x * tmpV2.x + v.y * tmpV2.y + v.z * tmpV2.z, k = Math.min(.6, dt * 5 * (1 - .3 * (G.wet || 0))); e.body.setLinvel({ x: v.x - tmpV2.x * lat * k, y: v.y, z: v.z - tmpV2.z * lat * k }, true); }
   if (sp.bike) c.leanT = steer * Math.min(1, av / 14) * .5;   // a motorbike leans into the bend
