@@ -77,10 +77,10 @@ function giverMenu() {
 }
 function begin() {
   hasPkg = false; if (!alivePlane()) newPlane(AB.plane.x, AB.plane.z, Math.PI / 2);
-  const pl = alivePlane(); st = 'plane'; t0 = G.time; downs0 = G.gangDowns || 0; bigPaid = false; setGoal(pl.x, pl.z, pl.y, 'PLANE', false); stage('THE PEACHES JOB'); G.say('Steal the plane by the runway (E to get in)', 6);
+  const pl = alivePlane(); st = 'plane'; chaseDone = false; t0 = G.time; downs0 = G.gangDowns || 0; bigPaid = false; setGoal(pl.x, pl.z, pl.y, 'PLANE', false); stage('THE PEACHES JOB'); G.say('Steal the plane by the runway (E to get in)', 6);
 }
 function reset(why) {
-  st = 'idle'; hasPkg = false; noGoal(); drop(pkgM); pkgM = null; setHud(''); if (crate) crate.visible = false; if (why) G.say('Mission failed: ' + why + '. Talk to Corbeau\'s man at the airport to try again.', 6);
+  st = 'idle'; hasPkg = false; chaseDone = false; endChase(); noGoal(); drop(pkgM); pkgM = null; setHud(''); if (crate) crate.visible = false; if (why) G.say('Mission failed: ' + why + '. Talk to Corbeau\'s man at the airport to try again.', 6);
 }
 function takePackage() {
   if (st !== 'pkg' || hasPkg) return; hasPkg = true; drop(pkgM); pkgM = null; if (bag) bag.visible = false; if (G.sfx) G.sfx.cash();
@@ -106,6 +106,29 @@ function finish() {
   st = 'idle'; noGoal(); setHud(''); saveGame(); buildLair();
 }
 
+/* ---------- the Peaches chase: once you have the package and lift off the lagoon, Big Peach sends his orange gunship after your plane ---------- */
+let chase = null, chaseCd = 0, chaseT = 0, chaseDone = false;
+function startChase(px, pz, py) {
+  const hl = makeAttackHeli(px - 160, pz - 120, 0); const k = G.helis.indexOf(hl); if (k >= 0) G.helis.splice(k, 1);   // a gunship you cannot steal
+  hl.g.traverse(o => { if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === 0x4a5a2c) { o.material = o.material.clone(); o.material.color.setHex(0xf28a1e); } });
+  hl.x = px - 160; hl.z = pz - 120; hl.y = Math.max(py + 25, 40); hl.h = 0; chase = hl; chaseT = 0; chaseCd = 2; chaseDone = true; stage('PEACHES GUNSHIP!', '#f28a1e'); radio('Big Peach sent a gunship after you! Keep low, keep moving, get that plane on the ground!');
+}
+function endChase(msg) { if (!chase) return; G.scene.remove(chase.g); chase = null; if (msg) G.say(msg, 4); }
+function updateChase(dt) {
+  const p = G.player, r = p.ride, plane = r && r.plane && !r.dead ? r : null;
+  if (st !== 'back') { if (chase) endChase(); return; }
+  if (!chase) { if (!chaseDone && hasPkg && plane && plane.air && Math.hypot(plane.x - ISL.x, plane.z - ISL.z) > 90) startChase(plane.x, plane.z, plane.y); return; }
+  chaseT += dt; const c = chase, tx = plane ? plane.x - Math.cos(plane.h || 0) * 14 : c.x, tz = plane ? plane.z + Math.sin(plane.h || 0) * 14 : c.z, ty = plane ? plane.y + 4 : c.y;
+  const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz) || 1, sp = Math.min(48, d * 1.4 + 8);
+  c.x += dx / d * sp * dt; c.z += dz / d * sp * dt; c.y += (ty - c.y) * Math.min(1, dt * 1.2); c.h += (Math.atan2(-(p.z - c.z), p.x - c.x) - c.h) * Math.min(1, dt * 2); c.pitch = -.12; c.roll = 0;
+  c.g.visible = true; c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.h, c.pitch, 'YXZ'); c.rotor.rotation.y += 26 * dt; c.tail.rotation.z += 40 * dt;
+  const dist = Math.hypot(c.x - (plane ? plane.x : p.x), c.z - (plane ? plane.z : p.z));
+  if (plane && plane.air && dist < 70) { chaseCd -= dt; if (chaseCd <= 0) { chaseCd = 1.1 + Math.random() * .8; const hit = Math.random() < (dist < 30 ? .4 : .22);
+    G.tracer(c.x, c.y + 1, c.z, plane.x + (hit ? 0 : (Math.random() - .5) * 6), plane.y + 1.5, plane.z + (hit ? 0 : (Math.random() - .5) * 6)); if (G.sfx) G.sfx.shot(true);
+    if (hit) { if (plane.hp === undefined) plane.hp = 100; plane.hp -= 8 + Math.random() * 5; plane.copShot = G.time; if (G.shake) G.shake(.3); if (plane.hp > 0 && plane.hp < 50 && !plane.warned) { plane.warned = true; G.say('The plane is hit and smoking! Get it on the ground!', 4); } } } }
+  if (!plane || !plane.air) { if (chaseT > 6 || (plane && !plane.air && onRunway(plane))) endChase('The Peaches gunship breaks off.'); }
+  else if (chaseT > 75 || dist > 420) endChase('You lost the Peaches gunship.');
+}
 /* ---------- Big Peach: the boss of the island, a head taller, 220 health, shades and a gold chain, guarding the hut door ---------- */
 function makeBig(m) {
   bigPeach = m; m.maxhp = m.hp = 220; m.hx = m.x = m.tx = -400; m.hz = m.z = m.tz = -246.4; m.p.h.scale.setScalar(1.14);
@@ -195,7 +218,7 @@ export function setupHeist() {
   G.onRoadDBG = onRoad;
   makeGiver(); makeBoss(); bag = new T.Mesh(new T.BoxGeometry(.5, .3, .35), M(0xf28a1e, { emissive: 0xf28a1e, emissiveIntensity: .5 })); bag.visible = false; G.scene.add(bag);
   G.heistInfo = () => (st === 'idle' ? null : { name: 'The Peaches Job', pay: PAY, text: hudText(), marks: [] });
-  G.heistDBG = { get st() { return st; }, set st(v) { st = v; }, get hasPkg() { return hasPkg; }, set hasPkg(v) { hasPkg = v; }, begin, takePackage, handover, finish, buildLair, get lair() { return lair; }, get boss() { return boss; }, PAD, BOSS, LAIR, ISL, SPLASH, PKG, reset };
+  G.heistDBG = { get st() { return st; }, set st(v) { st = v; }, get hasPkg() { return hasPkg; }, set hasPkg(v) { hasPkg = v; }, begin, takePackage, handover, finish, buildLair, get lair() { return lair; }, get chase() { return chase; }, get chaseDone() { return chaseDone; }, get boss() { return boss; }, PAD, BOSS, LAIR, ISL, SPLASH, PKG, reset };
 }
 function hudText() {
   const p = G.player, r = p.ride, inPlane = r && r.plane, inWar = r && r.heli && !r.plane;
@@ -215,6 +238,7 @@ export function updateHeist(dt) {
   if (G.inv && G.inv.heist && !lair) buildLair();
   if (!bigPeach) { const m = G.gang.find(g => g.g.name === 'The Peaches'); if (m) makeBig(m); }
   if (!lights.length) buildLights();
+  updateChase(dt);
   if (lair) boats(dt);
   if (lair) for (const h of G.helis) {   // the lair pad is a repair bay: any helicopter that sits on it is fixed up
     if (h.dead || h.air || !(h.hp < 100) || Math.hypot(h.x - (LAIR.x + 2), h.z - LAIR.z) > 7 || Math.abs(h.y - lair.top) > 2) continue;
