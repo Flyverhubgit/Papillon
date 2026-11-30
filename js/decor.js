@@ -66,11 +66,20 @@ function clothesRack(m, L, out, lat) {
   for (let k = 0; k < 9; k++) bx(g, .1, .7 + (k % 3) * .06, .2, [0xb3362e, 0x2f5f9f, 0xe0b23a, 0x2f7a5a, 0xf2f2ee, 0x30343f, 0x7a3f8f, 0xd98a1f][k % 8], -.65 + k * .16, 1.2 - (k % 3) * .03, 0);
 }
 
+// a cafe sign out in the open (a plaza, a park, the quay) has no building behind it: give it a little kiosk with a striped awning and tables with parasols
+function kiosk(m) {
+  let d = null; for (const [x, z] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) if (!solidAt(m.x + x * 3, m.z + z * 3, 1.4) && !solidAt(m.x + x * 6, m.z + z * 6, 1.4)) { d = [x, z]; break; }
+  if (!d) d = [0, 1]; const L = { sx: d[0], sz: d[1], ax: -d[1], az: d[0], tr: 6 };
+  const g = new T.Group(); g.position.set(m.x - d[0] * 1.2, 0, m.z - d[1] * 1.2); g.rotation.y = Math.atan2(d[0], d[1]); G.scene.add(g);
+  bx(g, 3.6, 2.6, 1.8, 0xe8e0d0, 0, 1.3, 0); bx(g, 3.7, .12, 2, 0x8a3a2a, 0, 2.7, 0); bx(g, 3.2, 1.0, .06, 0x2a1f18, 0, 1.4, .93); bx(g, 3.4, .1, .7, 0x6a4a2a, 0, 1.0, .95);
+  for (let i = 0; i < 6; i++) bx(g, .6, .1, 1.1, i % 2 ? 0xf2f2ee : 0xb3362e, -1.5 + i * .6, 2.3, 1.45);
+  for (const [out, lat, col] of [[2.6, -2.6, 0xb3362e], [2.6, 2.6, 0x2f5f9f], [5, 0, 0xe0b23a]]) { const t = cafeTable(m, L, out, lat, col); sitter(t.seats[0], t.yaw); if (Math.random() < .8) sitter(t.seats[1], t.yaw); }
+}
 export function dressPlaces() {
   const done = new Set();
   for (const m of markers) {
     if (m.indoor || done.has(m) || !m.door) continue;
-    const L = layout(m); if (!L) continue; done.add(m);
+    const L = layout(m); if (!L) { if (m.type === 'food') { done.add(m); kiosk(m); } continue; } done.add(m);
     if (m.type === 'desk') {   // the police station: a whole fleet at the kerb, officers at the door and by the cars
       parkCars(m, L, 'police', 6);
       stand(m, L, 'police', 1.4, -2.3, true); stand(m, L, 'police', 1.4, 2.3, true); stand(m, L, 'police', 3.3, -1.2); stand(m, L, 'police', 3.6, 1.8);
@@ -86,6 +95,8 @@ export function dressPlaces() {
       for (const [lat, col] of [[-2.8, 0xb3362e], [2.8, 0x2f5f9f]]) { const t = cafeTable(m, L, 2.4, lat, col); sitter(t.seats[0], t.yaw); if (Math.random() < .8) sitter(t.seats[1], t.yaw); }
     } else if (m.type === 'food' && L.tr > 1.9) {   // a narrow pavement: small bistro tables right against the wall, no parasol
       for (const [lat, col] of [[-2.3, 0xb3362e], [2.3, 0x2f5f9f]]) { const t = cafeTable(m, L, Math.min(1.25, L.tr - .75), lat, col, true); sitter(t.seats[0], t.yaw); if (Math.random() < .7) sitter(t.seats[1], t.yaw); }
+    } else if (m.type === 'food') {   // a very narrow pavement: one tiny table hard against the wall beside the door, and a customer leaning at the counter window
+      const t = cafeTable(m, L, Math.max(.55, Math.min(.9, L.tr - .55)), 1.9, 0xb3362e, true); sitter(t.seats[0], t.yaw); stand(m, L, 'drinker', Math.max(.5, Math.min(.9, L.tr - .6)), -1.3);
     } else if (m.type === 'bar') {   // the bar: drinkers smoking and talking on the pavement
       for (const [out, lat] of [[1.9, -2.2], [2.3, -1.5], [1.9, 2.4]]) stand(m, L, 'drinker', out, lat);
     } else if (m.type === 'cloth') {   // the clothes shop: a rail of clothes on the pavement and a few shoppers
