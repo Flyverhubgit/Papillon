@@ -544,6 +544,7 @@ const tgt = new T.Vector3(), cpos = new T.Vector3(), stgt = new T.Vector3(); let
 /* ---------- the inside of a car: dashboard, dials, wheel, doors ---------- */
 function leatherTex() { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); x.fillStyle = '#25272b'; x.fillRect(0, 0, 128, 128); for (let n = 0; n < 900; n++) { x.fillStyle = 'rgba(' + (n % 2 ? '255,255,255' : '0,0,0') + ',' + (.04 + Math.random() * .05) + ')'; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); } const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 1); return t; }
 function buildDash(c, e) {
+  if (c.spec && c.spec.bike) { buildBikeDash(c, e); return; }
   const d = new T.Group(), lt = leatherTex(), L = (col, r, o) => new T.MeshStandardMaterial(Object.assign({ color: col, roughness: r == null ? .7 : r, side: T.DoubleSide }, o || {})),
     dk = L(0x34363c, .75, { map: lt }), dk2 = L(0x2c2f35, .6), blk = L(0x0b0c0e, .5), chrome = L(0xb9c0c8, .25, { metalness: .8 });
   const bx = (w, h, l, mat, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, h, l), mat); o.position.set(e.x + x, e.y + y, z); d.add(o); return o; };
@@ -577,6 +578,27 @@ function buildDash(c, e) {
   // the instrument cluster: its own canvas, redrawn with your speed
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192; c.dashCv = cv; c.dashTex = new T.CanvasTexture(cv); c.dashTex.anisotropy = 4;
   const cl = new T.Mesh(new T.PlaneGeometry(.36, .135), new T.MeshBasicMaterial({ map: c.dashTex })); cl.position.set(e.x + .79, e.y - .29, e.z); cl.rotation.y = -Math.PI / 2; cl.rotation.x = .0; d.add(cl);
+  c.g.add(d); c.dash = d; drawDials(c);
+}
+
+function buildBikeDash(c, e) {   // a rider's-eye view: handlebars, grips, gloved hands, mirrors and the gauges
+  const d = new T.Group(), M = (col, r, o) => new T.MeshStandardMaterial(Object.assign({ color: col, roughness: r == null ? .6 : r, side: T.DoubleSide }, o || {})), blk = M(0x0d0e10, .5), chrome = M(0xc4cbd3, .2, { metalness: .85 }), glove = M(0x151618, .8), sleeve = M(0x2c3c6e, .9);
+  const cyl = (r, l, mat, x, y, z, rx, ry, rz) => { const o = new T.Mesh(new T.CylinderGeometry(r, r, l, 10), mat); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); return o; };
+  const bars = new T.Group(); bars.position.set(e.x + .62, e.y - .3, 0); d.add(bars); c.dashWheel = bars;      // the handlebars turn with the front wheel
+  bars.add(cyl(.011, .9, chrome, 0, 0, 0, Math.PI / 2, 0, 0));
+  for (const s of [-1, 1]) {
+    bars.add(cyl(.017, .13, glove, 0, 0, s * .4, Math.PI / 2, 0, 0));                                     // grips
+    const hand = new T.Mesh(new T.SphereGeometry(.05, 10, 8), glove); hand.scale.set(1.2, .8, 1); hand.position.set(-.02, .0, s * .37); bars.add(hand);
+    const arm = cyl(.045, .55, sleeve, -.3, -.12, s * .33, 0, 0, Math.PI / 2 - .25); arm.rotation.order = 'ZYX'; arm.rotation.y = s * .08; bars.add(arm);                // forearms coming from behind
+    const lev = new T.Mesh(new T.BoxGeometry(.2, .01, .02), chrome); lev.position.set(.1, .0, s * .31); lev.rotation.y = s * .3; bars.add(lev);               // brake and clutch levers
+    const st = cyl(.006, .22, chrome, .05, .11, s * .43, 0, 0, s * .2); bars.add(st);                                                                          // mirror stalks
+    const mr = new T.Mesh(new T.CircleGeometry(.035, 16), M(0x9fb3c2, .08, { metalness: .9 })); mr.scale.set(1, .75, 1); mr.position.set(.0, .23, s * .46); mr.rotation.y = -Math.PI / 2 + s * .35; mr.rotation.x = -.35; bars.add(mr);
+    const mh = new T.Mesh(new T.CylinderGeometry(.04, .04, .02, 16), blk); mh.scale.set(1, 1, .75); mh.position.copy(mr.position); mh.position.x += .018; mh.rotation.copy(mr.rotation); mh.rotation.y += Math.PI; bars.add(mh);
+  }
+  const hl = new T.Mesh(new T.SphereGeometry(.1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), blk); hl.rotation.z = -Math.PI / 2; hl.position.set(.52, -.02, 0); bars.add(hl);                                       // headlamp shell
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192; c.dashCv = cv; c.dashTex = new T.CanvasTexture(cv); c.dashTex.anisotropy = 4;
+  const cl = new T.Mesh(new T.PlaneGeometry(.26, .098), new T.MeshBasicMaterial({ map: c.dashTex })); cl.position.set(.1, .13, 0); cl.rotation.y = -Math.PI / 2; cl.rotation.x = -.6; cl.rotation.order = 'YXZ'; bars.add(cl);
+  const rim = new T.Mesh(new T.BoxGeometry(.02, .12, .28), blk); rim.position.set(.12, .12, 0); rim.rotation.z = -.6; bars.add(rim);
   c.g.add(d); c.dash = d; drawDials(c);
 }
 function drawDials(c) {
@@ -621,10 +643,10 @@ function updateCamera(dt) {
   if (playing && p.car && G.inCar && !builderOpen) { const c = p.car, e = driverEye(c);   // inside the car: the driver's eyes, mouse looks around
     if (e && !c.dash) { buildDash(c, e); }
     if (c.dashCv) { c.dashT = (c.dashT || 0) - 1; if (c.dashT <= 0) { c.dashT = 4; drawDials(c); } }
-    if (c.dash) c.dash.visible = true; if (c.dashWheel) c.dashWheel.rotation.z = -(c.steer || 0) * 1.6;
+    if (c.dash) c.dash.visible = true; if (c.dashWheel) { if (c.spec && c.spec.bike) c.dashWheel.rotation.y = -(c.steer || 0) * .6; else c.dashWheel.rotation.z = -(c.steer || 0) * 1.6; }
     if (e) { c.g.updateMatrixWorld(true); c.g.localToWorld(e); const pit = Math.max(-.5, Math.min(.5, (.3 - camPitch) * .9)), cp2 = Math.cos(pit); { const sp = Math.min(1, Math.abs(c.v || 0) / 30), tt = G.time; e.y += Math.sin(tt * 23) * .0035 * sp + Math.sin(tt * 7.3) * .004 * sp; e.x += Math.sin(tt * 17) * .002 * sp; }
-      camera.position.copy(e); camera.lookAt(e.x + Math.sin(camYaw) * cp2, e.y + Math.sin(pit), e.z + Math.cos(camYaw) * cp2); camera.rotateZ(-(c.steer || 0) * Math.min(1, Math.abs(c.v || 0) / 25) * .035); if (c.occ && c.occ[0]) (c.occ[0].real ? c.occ[0].h : c.occ[0]).visible = false; return; } }
-  if (G.lastDashCar && (G.lastDashCar !== p.car || !G.inCar) && G.lastDashCar.dash) G.lastDashCar.dash.visible = false; G.lastDashCar = p.car && G.inCar ? p.car : null;
+      camera.position.copy(e); camera.lookAt(e.x + Math.sin(camYaw) * cp2, e.y + Math.sin(pit), e.z + Math.cos(camYaw) * cp2); camera.rotateZ(-(c.steer || 0) * Math.min(1, Math.abs(c.v || 0) / 25) * .035); if (c.spec && c.spec.bike) { camera.rotateZ(c.lean || 0); p.h.visible = false; if (!c.lampM) { let mn = 1e9; for (const o of c.g.children) if (o.isMesh && o !== c.dash && o.geometry.attributes.position.count < mn) { mn = o.geometry.attributes.position.count; c.lampM = o; } } if (c.lampM) c.lampM.visible = false; } if (c.occ && c.occ[0]) (c.occ[0].real ? c.occ[0].h : c.occ[0]).visible = false; return; } }
+  if (G.lastDashCar && (G.lastDashCar !== p.car || !G.inCar) && G.lastDashCar.dash) { G.lastDashCar.dash.visible = false; if (G.lastDashCar.lampM) G.lastDashCar.lampM.visible = true; } G.lastDashCar = p.car && G.inCar ? p.car : null;
   camera.position.copy(cpos); camera.lookAt(tgt.x, tgt.y + .25, tgt.z);
 }
 
