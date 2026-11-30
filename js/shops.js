@@ -51,7 +51,7 @@ export async function initCloud() {
 export function applySave(s) {
   if (!s) return;
   G.money = s.money | 0;
-  if (s.inv) { G.inv.pistol = !!s.inv.pistol; G.inv.guns = Array.isArray(s.inv.guns) ? s.inv.guns.filter(k => GUNS[k] && k !== 'pistol') : []; G.inv.ammo = s.inv.ammo | 0; G.inv.rockets = s.inv.rockets | 0; G.inv.grenades = s.inv.grenades | 0; G.inv.armour = s.inv.armour | 0; G.inv.flats = Array.isArray(s.inv.flats) ? s.inv.flats.slice() : []; G.inv.garage = Array.isArray(s.inv.garage) ? s.inv.garage.filter(c => c && typeof c.type === 'string').slice(0, 8) : []; G.inv.jumps = Array.isArray(s.inv.jumps) ? s.inv.jumps.filter(n => typeof n === 'number') : []; }
+  if (s.inv) { G.inv.pistol = !!s.inv.pistol; G.inv.guns = Array.isArray(s.inv.guns) ? s.inv.guns.filter(k => GUNS[k] && k !== 'pistol') : []; G.inv.ammo = s.inv.ammo | 0; G.inv.rockets = s.inv.rockets | 0; G.inv.grenades = s.inv.grenades | 0; G.inv.armour = s.inv.armour | 0; G.inv.heist = !!s.inv.heist; G.inv.flats = Array.isArray(s.inv.flats) ? s.inv.flats.slice() : []; G.inv.garage = Array.isArray(s.inv.garage) ? s.inv.garage.filter(c => c && typeof c.type === 'string').slice(0, 8) : []; G.inv.jumps = Array.isArray(s.inv.jumps) ? s.inv.jumps.filter(n => typeof n === 'number') : []; }
   if (typeof s.hour === 'number') G.hour = s.hour % 24;
 }
 G.copHurt = d => { G.copHurtT = G.time; G.hurt(d); };   // hurt by the police: if this kills you, it counts as an arrest

@@ -1,0 +1,194 @@
+// Papillon - "The Peaches Job": a long mission.
+// Corbeau's man at the airport gives you the job. Steal the plane, splash down beside Palm Island, swim in, take the package from the hut while
+// the Peaches (rifles, tough) shoot at you, fly back and land on the runway. At night sneak into the army base and steal a military helicopter,
+// fly the package to the roof of the tallest tower where Corbeau waits with his guards. He takes it like a mob boss, and you get the little
+// fort island as a lair, with a black-and-gold helicopter parked on its roof.
+import * as T from 'three';
+import { G, AIRPORT, landHeight, addBox, solidAt } from './world.js';
+import { addMarker, markers, saveGame } from './shops.js';
+import { makeNPC, playAnim, crime } from './actors.js';
+import { makeAttackHeli, newPlane } from './craft.js';
+import { angerGangs } from './gangs.js';
+
+const PAY = 15000;
+const ISL = { x: -400, z: -250 }, SPLASH = { x: -295, z: -250 };           // Palm Island, and the lagoon east of it where the plane sets down
+const PKG = { x: -398.6, z: -251.2 };                                       // the package: on the table in the hut
+const PAD = { x: 764, z: -227.5, y: 113 }, BOSS = { x: 774.4, z: -227.5 };    // the roof of the tallest tower
+const GIVER = { x: -64, z: -463 };
+const LAIR = { x: -560, z: 70 };                                            // the little fort island
+const AB = AIRPORT;
+let st = 'idle', hasPkg = false, beam = null, hud = null, goalM = null, pkgM = null, bossM = null, giver = null, boss = null, crate = null, bag = null;
+let lair = null, wasDead = false, lines = [];
+const drop = m => { if (!m) return; G.scene.remove(m.mesh, m.sprite); const i = markers.indexOf(m); if (i >= 0) markers.splice(i, 1); };
+const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .8 }, o || {}));
+function box(g, w, h, d, mat, x, y, z) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; }
+function setHud(s) { if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:50%;top:110px;transform:translateX(-50%);max-width:86vw;text-align:center;padding:6px 14px;border-radius:14px;background:rgba(20,24,32,.72);color:#fff;font:600 14px system-ui,sans-serif;pointer-events:none;z-index:6;display:none'; document.body.appendChild(hud); } hud.textContent = s || ''; hud.style.display = s ? 'block' : 'none'; }
+function setGoal(x, z, y, text, withRing) {
+  drop(goalM); goalM = null;
+  if (withRing) goalM = addMarker({ x, z, y: y || 0, car: true, type: 'goal', icon: '!', text, color: 0x35c46a, onEnter: () => { } });
+  if (!beam) { beam = new T.Mesh(new T.CylinderGeometry(.7, .7, 160, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffb02a, transparent: true, opacity: .32, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); G.scene.add(beam); }
+  beam.position.set(x, (y || 0) + 80, z); beam.visible = true;
+}
+function noGoal() { drop(goalM); goalM = null; if (beam) beam.visible = false; }
+const alivePlane = () => G.helis.find(h => h.plane && !h.dead);
+const aliveWar = () => G.helis.filter(h => h.attack && !h.dead);
+
+/* ---------- people ---------- */
+function stand(n, x, z, y, yaw) { G.npcs.pop(); n.x = x; n.z = z; n.yaw = yaw; n.h.position.set(x, y, z); n.h.rotation.y = yaw; return n; }
+function makeGiver() {
+  const n = makeNPC('pm', { head: 'Suit_Head', body: 'Suit_Body', legs: 'Suit_Legs', feet: 'Suit_Feet', skin: 0xd9a066, hair: 0x15110d, top: 0x1c1c22, bottom: 0x1c1c22 }, GIVER.x, GIVER.z, -.6);
+  giver = stand(n, GIVER.x, GIVER.z, landHeight(GIVER.x, GIVER.z), -.6);
+  addMarker({ x: GIVER.x + .9, z: GIVER.z + .6, type: 'story', icon: '★', text: 'THE PEACHES JOB', color: 0xb3261e, onEnter: giverMenu });
+}
+// Corbeau: purple suit, fedora, dark glasses and a thick gold chain. He waits on the roof by the helipad.
+function makeBoss() {
+  const n = makeNPC('pm', { head: 'Suit_Head', body: 'Suit_Body', legs: 'Suit_Legs', feet: 'Suit_Feet', skin: 0x8d5524, hair: 0x101010, top: 0x7a1fa2, bottom: 0x7a1fa2 }, BOSS.x, BOSS.z, Math.PI / 2);
+  boss = stand(n, BOSS.x, BOSS.z, PAD.y, -Math.PI / 2);
+  const g = n.h, gold = M(0xd4a017, { metalness: .8, roughness: .25 }), blk = M(0x0c0c10, { roughness: .3 }), hat = M(0x1b0f24);
+  box(g, .66, .035, .66, hat, 0, 1.56, 0); box(g, .36, .17, .36, hat, 0, 1.65, 0); box(g, .37, .045, .37, M(0xd4a017), 0, 1.59, 0);   // fedora with a gold band
+  box(g, .3, .07, .06, blk, 0, 1.45, .13);                                                                                                      // dark glasses
+  const chain = new T.Mesh(new T.TorusGeometry(.19, .028, 8, 18), gold); chain.rotation.x = Math.PI / 2 - .35; chain.position.set(0, 1.42, .07); g.add(chain);
+  const med = new T.Mesh(new T.CylinderGeometry(.07, .07, .03, 12).rotateX(Math.PI / 2), gold); med.position.set(0, 1.12, .2); g.add(med);
+  const ci = new T.Mesh(new T.CylinderGeometry(.018, .018, .16, 6).rotateZ(Math.PI / 2), M(0xcaa27a)); ci.position.set(.07, 1.34, .16); g.add(ci);     // cigar
+  bossM = addMarker({ x: BOSS.x - 1, z: BOSS.z, y: PAD.y, type: 'story', icon: '★', text: 'CORBEAU', color: 0x7a1fa2, onEnter: handover });
+  bossM.mesh.visible = false;
+  // the red carpet from the pad to the boss
+  const carpet = new T.Mesh(new T.BoxGeometry(6.6, .05, 1.8), M(0x9a1420)); carpet.position.set((PAD.x + BOSS.x) / 2, PAD.y + .03, PAD.z); G.scene.add(carpet);
+  crate = new T.Group(); box(crate, .5, .3, .35, M(0xf28a1e), 0, 0, 0); box(crate, .52, .06, .1, M(0x2a2a2a), 0, 0, 0); crate.visible = false; n.h.add(crate); crate.position.set(0, 1.05, .42);
+  // a helipad painted on the roof: dark disc, white ring and an H
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+  c.fillStyle = '#2c3036'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#fff'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 112, 0, 7); c.stroke();
+  c.fillStyle = '#fff'; c.fillRect(78, 66, 20, 124); c.fillRect(158, 66, 20, 124); c.fillRect(78, 117, 100, 20);
+  const pad = new T.Mesh(new T.CircleGeometry(8.5, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv) })); pad.position.set(PAD.x, PAD.y + .05, PAD.z); G.scene.add(pad);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, l = new T.Mesh(new T.SphereGeometry(.16, 6, 4), new T.MeshBasicMaterial({ color: 0xff3030 })); l.position.set(PAD.x + Math.cos(a) * 8.9, PAD.y + .2, PAD.z + Math.sin(a) * 8.9); G.scene.add(l); }
+}
+
+/* ---------- the story steps ---------- */
+function giverMenu() {
+  if (G.inv.heist) { G.menu('Corbeau\'s man', '"The boss is very pleased with you. The fort is yours, and so is the helicopter. Enjoy."', [{ label: 'Leave', fn: () => true }]); return; }
+  if (st !== 'idle') { G.menu('Corbeau\'s man', '"You are on the job. Do not come back until the package is on the roof."', [{ label: 'Give up the job', fn: () => { reset('you gave up'); return true; } }, { label: 'Keep going', fn: () => true }]); return; }
+  G.menu('The Peaches Job  -  $' + PAY, '"Mr Corbeau wants a package from Palm Island. The Peaches are sitting on it, all of them with rifles. Take the plane over there, get it out of the hut, fly it back and land here. Tonight you steal an army helicopter and put the package on his roof. Bring a rifle and body armour, or do not bother."', [
+    { label: 'Take the job', note: 'long mission. Very dangerous without a rifle and armour', fn: () => { begin(); return true; } }, { label: 'Not now', fn: () => true }]);
+}
+function begin() {
+  hasPkg = false; if (!alivePlane()) newPlane(AB.plane.x, AB.plane.z, Math.PI / 2);
+  const pl = alivePlane(); st = 'plane'; setGoal(pl.x, pl.z, pl.y, 'PLANE', false); G.say('The Peaches Job: steal the plane by the runway (E to get in)', 6);
+}
+function reset(why) {
+  st = 'idle'; hasPkg = false; noGoal(); drop(pkgM); pkgM = null; setHud(''); if (crate) crate.visible = false; if (why) G.say('Mission failed: ' + why + '. Talk to Corbeau\'s man at the airport to try again.', 6);
+}
+function takePackage() {
+  if (st !== 'pkg' || hasPkg) return; hasPkg = true; drop(pkgM); pkgM = null; if (bag) bag.visible = false; if (G.sfx) G.sfx.cash();
+  st = 'back'; setGoal((AB.rx0 + AB.rx1) / 2, AB.rz, 0, 'LAND ON THE RUNWAY', true); G.say('You have the package! Get back to the plane and fly it to the airport runway', 6);
+  angerGangs(ISL.x, ISL.z, 60);
+}
+const onRunway = r => r.x > AB.rx0 && r.x < AB.rx1 && Math.abs(r.z - AB.rz) < 18;
+function nightFall() { const h = G.hour; if (h > 21 || h < 4.5) return; G.hour = 22; }
+function handover() {
+  if (st !== 'boss') { G.say(st === 'idle' ? '"I do not know you."' : '"Bring me what I asked for."', 3); return; }
+  st = 'cut'; drop(bossM); bossM = null; const t0 = G.time;
+  const say = (d, t) => lines.push({ at: t0 + d, fn: () => G.say(t, 5) });
+  say(0, 'Corbeau looks you up and down: "So. You are the one who went into the Peaches\' nest."');
+  lines.push({ at: t0 + 3, fn: () => { crate.visible = true; hasPkg = false; if (G.sfx) G.sfx.cash(); } });
+  say(3.2, 'Corbeau takes the package. "Mmm. Beautiful. Nobody touches this. Nobody."');
+  say(7, 'Corbeau: "You have style, my friend. Take the little island with the old fort. It is yours. And the helicopter... a gift."');
+  lines.push({ at: t0 + 11, fn: finish });
+}
+function finish() {
+  G.inv.heist = true; G.money += PAY; if (G.onMoney) G.onMoney(PAY); if (G.banner) G.banner('MISSION PASSED', '#f2c21a'); if (G.sfx) G.sfx.cash();
+  G.say('The Peaches Job: passed  +$' + PAY + '.  Your new lair: the fort island west of the harbour. Your helicopter is waiting on its roof.', 9);
+  st = 'idle'; noGoal(); setHud(''); saveGame(); buildLair();
+}
+
+/* ---------- the lair: the little fort on the island, and the helicopter that comes with it ---------- */
+function buildLair() {
+  if (lair) return; lair = new T.Group(); G.scene.add(lair);
+  let y0 = -1e9; for (let dx = -10; dx <= 10; dx += 2.5) for (let dz = -10; dz <= 10; dz += 2.5) y0 = Math.max(y0, landHeight(LAIR.x + dx, LAIR.z + dz));
+  const S = 9, top = y0 + 5.5, stone = M(0xcdb894), stone2 = M(0xb7a07a);
+  const keep = new T.Mesh(new T.BoxGeometry(S * 2, top - y0 + 7, S * 2), stone); keep.position.set(LAIR.x, (top + y0 - 7) / 2, LAIR.z); lair.add(keep);
+  const roof = new T.Mesh(new T.BoxGeometry(S * 2 + .4, .3, S * 2 + .4), stone2); roof.position.set(LAIR.x, top + .1, LAIR.z); lair.add(roof);
+  for (let i = -4; i <= 4; i++) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const b = new T.Mesh(new T.BoxGeometry(az ? 1.5 : .9, 1.2, az ? .9 : 1.5), stone); b.position.set(LAIR.x + (az ? i * 2.1 : ax * (S + .1)), top + .85, LAIR.z + (az ? az * (S + .1) : i * 2.1)); lair.add(b); }
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const t = new T.Mesh(new T.CylinderGeometry(2.1, 2.3, 4.2, 12), stone2); t.position.set(LAIR.x + sx * S, top + 2, LAIR.z + sz * S); lair.add(t); const cap = new T.Mesh(new T.ConeGeometry(2.5, 1.8, 12), M(0x8a3a2a)); cap.position.set(LAIR.x + sx * S, top + 5.2, LAIR.z + sz * S); lair.add(cap); }
+  const pole = new T.Mesh(new T.CylinderGeometry(.06, .06, 7, 6), M(0xe8e2d2)); pole.position.set(LAIR.x - S + 1.5, top + 3.8, LAIR.z); lair.add(pole);
+  const flag = new T.Mesh(new T.PlaneGeometry(2.4, 1.5), new T.MeshBasicMaterial({ color: 0x15151a, side: T.DoubleSide })); flag.position.set(LAIR.x - S + 2.7, top + 6.4, LAIR.z); lair.add(flag);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#c9a227'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#15151a'; c.fillRect(6, 6, 116, 116); c.fillStyle = '#c9a227'; c.font = 'bold 90px sans-serif'; c.textAlign = 'center'; c.fillText('H', 64, 98);
+  const pad = new T.Mesh(new T.CircleGeometry(5.2, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv) })); pad.position.set(LAIR.x + 2, top + .27, LAIR.z); lair.add(pad);
+  addBox(LAIR.x - S, LAIR.z - S, LAIR.x + S, LAIR.z + S, top + .25);
+  // a black and gold copy of the army helicopter, parked on the pad
+  const hl = makeAttackHeli(LAIR.x + 2, LAIR.z, Math.PI / 2); hl.y = top + .27; hl.lair = true;
+  hl.g.traverse(o => { if (o.isMesh && o.material && o.material.color) { const k = o.material.color.getHex(); if (k === 0x4a5a2c) { o.material = o.material.clone(); o.material.color.setHex(0x1b1d24); } else if (k === 0x2a3320) { o.material = o.material.clone(); o.material.color.setHex(0xc9a227); } } });
+  hl.g.position.y = hl.y; lair.heli = hl; hl.attack = true;
+  // E at the foot of the fort: up to the roof, and a menu for the lair
+  addMarker({ x: LAIR.x, z: LAIR.z + S + 2.6, type: 'story', icon: '⌂', text: 'YOUR LAIR', color: 0xc9a227, onEnter: () => {
+    G.menu('Your lair', 'The fort is yours.', [
+      { label: 'Go up to the roof', fn: () => { const p = G.player; p.x = p.px = LAIR.x - 4; p.z = p.pz = LAIR.z + 3; p.y = top + .3; return true; } },
+      { label: 'Save the game', fn: () => { saveGame(); G.say('Game saved', 2); return true; } },
+      { label: 'Sleep until morning', fn: () => { G.hour = 7; saveGame(); G.say('You slept in the fort. It is morning.', 3); return true; } }]); } });
+  lair.top = top;
+}
+
+/* ---------- setup and the per-frame update ---------- */
+export function setupHeist() {
+  makeGiver(); makeBoss(); bag = new T.Mesh(new T.BoxGeometry(.5, .3, .35), M(0xf28a1e, { emissive: 0xf28a1e, emissiveIntensity: .5 })); bag.visible = false; G.scene.add(bag);
+  G.heistInfo = () => (st === 'idle' ? null : { name: 'The Peaches Job', pay: PAY, text: hudText(), marks: [] });
+  G.heistDBG = { get st() { return st; }, set st(v) { st = v; }, get hasPkg() { return hasPkg; }, set hasPkg(v) { hasPkg = v; }, begin, takePackage, handover, finish, buildLair, get lair() { return lair; }, get boss() { return boss; }, PAD, BOSS, LAIR, ISL, SPLASH, PKG, reset };
+}
+function hudText() {
+  const p = G.player, r = p.ride, inPlane = r && r.plane, inWar = r && r.heli && !r.plane;
+  switch (st) {
+    case 'plane': return 'Steal the plane at the airport (E to get in)';
+    case 'fly': return inPlane ? 'Fly west to Palm Island. Set the plane down on the water at the green ring (W throttle, hold Space to lift off), then swim ashore (F)' : 'Get back into the plane';
+    case 'pkg': return 'The package is in the hut on Palm Island. The Peaches are armed. Take it (E)';
+    case 'back': return inPlane ? 'Fly the package back and land on the airport runway' : 'Get back in the plane (it is on the water by Palm Island)';
+    case 'base': return G.hour > 21 || G.hour < 5 ? 'Night: sneak into the army base and steal a military helicopter. Keep out of sight' : 'Steal a military helicopter from the army base';
+    case 'deliver': return inWar ? 'Fly the package to the helipad on the roof of the tallest tower' : 'Get back in a helicopter';
+    case 'boss': return 'Deal with the guards on the roof, then give Corbeau the package (E)';
+    default: return '';
+  }
+}
+export function updateHeist(dt) {
+  const t = G.time;
+  if (G.inv && G.inv.heist && !lair) buildLair();
+  while (lines.length && lines[0].at <= t) lines.shift().fn();
+  const p = G.player, near = (o, d) => Math.hypot(p.x - o.x, p.z - o.z) < d;
+  for (const n of [giver, boss]) if (n) { const o = n === boss ? PAD : GIVER; n.h.visible = near(o, 260); if (n.h.visible) { playAnim(n, 'Idle'); n.mixer.update(dt); } }
+  if (boss && boss.h.visible && (st === 'boss' || st === 'cut')) boss.h.rotation.y += (Math.atan2(p.x - BOSS.x, p.z - BOSS.z) - boss.h.rotation.y) * Math.min(1, dt * 4);
+  if (beam && beam.visible) beam.material.opacity = .26 + Math.sin(t * 4) * .08;
+  if (bag && bag.visible) { bag.rotation.y += dt; bag.position.y = bag.userData.y + Math.sin(t * 3) * .08; }
+  if (st === 'idle') return setHud('');
+  if (p.health <= 0) { if (!wasDead) { wasDead = true; if (st === 'base' || st === 'deliver' || st === 'boss') { st = 'base'; setGoal(30, -573, 0, 'MILITARY HELICOPTER', false); G.say('You were taken out. The job goes on: get a helicopter from the army base.', 6); } else reset('you were killed'); } return; }
+  wasDead = false;
+  const r = p.ride, inPlane = r && r.plane, inWar = r && r.heli && !r.plane, hx = r ? r.x : p.x, hz = r ? r.z : p.z;
+  setHud(hudText());
+  if (st === 'plane') {
+    const pl = alivePlane(); if (pl) { setGoal(pl.x, pl.z, pl.y, 'PLANE', false); } else newPlane(AB.plane.x, AB.plane.z, Math.PI / 2);
+    if (inPlane) { st = 'fly'; setGoal(SPLASH.x, SPLASH.z, 0, 'SET DOWN ON THE WATER HERE', true); G.say('Plane stolen! Fly west to Palm Island', 5); }
+  } else if (st === 'fly') {
+    if (inPlane && !r.air && r.v < 5 && Math.hypot(r.x - SPLASH.x, r.z - SPLASH.z) < 45) { st = 'pkg'; hasPkg = false; this_pkg(); }
+    else if (!r && Math.hypot(p.x - ISL.x, p.z - ISL.z) < 75 && !p.car) { st = 'pkg'; this_pkg(); }
+    else if (!inPlane) { const pl = alivePlane(); if (pl && !r) setGoal(pl.x, pl.z, pl.y, 'PLANE', false); }
+  } else if (st === 'back') {
+    const pl = alivePlane();
+    if (!inPlane) { if (pl) setGoal(pl.x, pl.z, pl.y, 'PLANE', false); else { newPlane(SPLASH.x, SPLASH.z, 0); } }
+    else setGoal((AB.rx0 + AB.rx1) / 2, AB.rz, 0, 'LAND ON THE RUNWAY', true);
+    if (inPlane && !r.air && r.v < 5 && onRunway(r)) {
+      st = 'base'; nightFall(); setGoal(30, -573, 0, 'MILITARY HELICOPTER', false);
+      G.say('Landed! The boss wants it tonight. Get out, and go to the army base next door: steal a military helicopter', 8); saveGame();
+    }
+  } else if (st === 'base') {
+    const w = aliveWar().filter(h => !h.lair).sort((a, b) => Math.hypot(a.x - hx, a.z - hz) - Math.hypot(b.x - hx, b.z - hz))[0]; if (w) setGoal(w.x, w.z, w.y, 'MILITARY HELICOPTER', false);
+    if (inWar && r.attack) { st = 'deliver'; crime(3, false); angerGangs(r.x, r.z, 120); setGoal(PAD.x, PAD.z, PAD.y, 'LAND ON THE ROOF HERE', true); G.say('Helicopter stolen! The army is after you. Fly the package to the tallest tower (see the map)', 7); }
+  } else if (st === 'deliver') {
+    if (inWar && !r.air && r.y > 100 && Math.hypot(r.x - PAD.x, r.z - PAD.z) < 14) { st = 'boss'; noGoal(); if (bossM) bossM.mesh.visible = false; G.say('On the roof. Corbeau is waiting by the red carpet... and so are his guards', 6); }
+    else if (!inWar) { const w = aliveWar()[0]; if (w && !r) setGoal(w.x, w.z, w.y, 'HELICOPTER', false); } else setGoal(PAD.x, PAD.z, PAD.y, 'LAND ON THE ROOF HERE', true);
+  } else if (st === 'boss') {
+    if (bossM && boss) { /* the boss marker is the E point beside him */ }
+  }
+}
+function this_pkg() {
+  noGoal(); const y = landHeight(ISL.x, ISL.z) - .3;
+  setGoal(PKG.x, PKG.z, y + .8, 'THE PACKAGE', false);
+  if (!pkgM) pkgM = addMarker({ x: PKG.x, z: PKG.z + .8, y: y, type: 'story', icon: '▣', text: 'PACKAGE', color: 0xf28a1e, onEnter: takePackage });
+  bag.position.set(PKG.x + .0, y + .9, PKG.z); bag.userData.y = y + .95; bag.visible = true;
+  G.say('Palm Island. The package is in the hut at the top. The Peaches will open fire: a rifle and armour help a lot', 7);
+}

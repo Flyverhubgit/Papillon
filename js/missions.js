@@ -134,7 +134,7 @@ function menu(g) {
 }
 // what the map's mission panel shows: the running job, the job points you can walk to, and what you have finished
 export function missionInfo() {
-  return { active: M ? { name: M.name, pay: M.pay, text: M.text ? M.text() : '', t: M.t, marks: (M.marks || []).map(k => ({ x: k.x, z: k.z, text: k.text })) } : null,
+  return { active: !M && G.heistInfo && G.heistInfo() ? G.heistInfo() : M ? { name: M.name, pay: M.pay, text: M.text ? M.text() : '', t: M.t, marks: (M.marks || []).map(k => ({ x: k.x, z: k.z, text: k.text })) } : null,
     givers: GIVERS.map(g => ({ x: g.x, z: g.z })), jobs: JOBS.map(j => ({ name: j.name, pay: j.pay, note: j.note })), done: G.inv.done || {} };
 }
 export function setupMissions() {

@@ -993,7 +993,10 @@ const TOWER = [0x3d5f78, 0x4f7186, 0x2f4a5f, 0x6a8799, 0x55707a, 0x39505f].map(c
 function tower(cx, cz, w, d, h, c) {
   SB.setT(cx, 0, cz, 0); SB.box(STONE, w + 1.4, 4.4, d + 1.4, 0, 2.2, 0); SB.box(DARK, w * .5, 3.2, d + 1.5, 0, 1.6, 0); SB.box(c, w, h, d, 0, h / 2 + 4.4, 0);
   for (let y = 8; y < h + 4; y += 3.6) SB.box(BAND, w + .16, .32, d + .16, 0, y, 0);
-  SB.box(DARK, w * .6, 2.2, d * .6, 0, h + 5.5, 0); if (h > 60) SB.box(DARK, .3, 12, .3, 0, h + 12, 0);
+  if (h >= 104) {   // the tallest tower (Corbeau's): a bare roof for the helipad, and his glass penthouse at the east edge (see heist.js)
+    const px = w * .38, ty = h + 4.4, pd = d * .42; SB.box(col(0x23262e), 5, 4.8, pd, px, ty + 2.4, 0); SB.box(col(0xc9a227), 5.3, .3, pd + .3, px, ty + 4.95, 0);
+    SB.box(col(0x7fc4e8), .12, 2.8, pd * .8, px - 2.5, ty + 2.4, 0, MAT.glass); SB.box(col(0xc9a227), .2, 3.2, .3, px - 2.5, ty + 2.4, pd * .4); SB.box(col(0xc9a227), .2, 3.2, .3, px - 2.5, ty + 2.4, -pd * .4);
+  } else { SB.box(DARK, w * .6, 2.2, d * .6, 0, h + 5.5, 0); if (h > 60) SB.box(DARK, .3, 12, .3, 0, h + 12, 0); }
   addBox(cx - w / 2 - .7, cz - d / 2 - .7, cx + w / 2 + .7, cz + d / 2 + .7, h + 4.4);
 }
 function downtown(X0, X1, Z0, Z1) {

@@ -66,6 +66,7 @@ function passengerTick(dt) {
 import { setupGangs, updateGangs, hitGang, GANGS } from './gangs.js';
 import { setupLair, updateLair } from './lair.js';
 import { setupEscape, updateEscape } from './escape.js';
+import { setupHeist, updateHeist } from './heist.js';
 import { updateCops, clearCops } from './cops.js';
 import { setupMissions, updateMissions, startTaxiShift, startParamedic, missionInfo } from './missions.js';
 import { setGps, updateGps } from './gps.js';
@@ -719,7 +720,7 @@ function sim(dt) {
       for (const c of G.cars) setC(c.g, (c.x - px) ** 2 + (c.z - pz) ** 2 < (SR + 6) * (SR + 6)); } }
   if (playing) { streamWorld(dt); areaTick(dt); }
   updateRoomLight();
-  updateFx(dt); updateBreaks(dt); updateDemolish(dt); updateWater(dt); updateBrigade(dt); updateBlastFx(dt); updateLights(); updateExtras(dt); if (playing) updateNet(dt); updateEstates(dt); updateGps(dt); updateNature(G.player.x, G.player.z, dt, G.Q.nat, G.Q.natS); if (playing) updateMore(dt, camera); updateCars(dt); updatePhysics(dt); if (playing) { updateJobs(dt); updateLair(dt); updateEscape(dt); } { const p = G.player, c = p.car; if (c && c.phys && !p.passenger) { p.x = c.x; p.z = c.z; p.y = c.py || 0; p.speed = c.v; } } updatePeds(dt); updateCraft(dt); updateNPCs(dt); updatePuffs(dt); updateGangs(dt); updateCops(dt); updateTrain(dt); if (playing) { updatePolice(dt); updateCash(dt); updateMarkers(dt); updateMissions(dt); updateTracers(dt); saveT += dt; if (saveT > 20) { saveT = 0; saveGame(); } } animPlayer(dt);
+  updateFx(dt); updateBreaks(dt); updateDemolish(dt); updateWater(dt); updateBrigade(dt); updateBlastFx(dt); updateLights(); updateExtras(dt); if (playing) updateNet(dt); updateEstates(dt); updateGps(dt); updateNature(G.player.x, G.player.z, dt, G.Q.nat, G.Q.natS); if (playing) updateMore(dt, camera); updateCars(dt); updatePhysics(dt); if (playing) { updateJobs(dt); updateLair(dt); updateEscape(dt); updateHeist(dt); } { const p = G.player, c = p.car; if (c && c.phys && !p.passenger) { p.x = c.x; p.z = c.z; p.y = c.py || 0; p.speed = c.v; } } updatePeds(dt); updateCraft(dt); updateNPCs(dt); updatePuffs(dt); updateGangs(dt); updateCops(dt); updateTrain(dt); if (playing) { updatePolice(dt); updateCash(dt); updateMarkers(dt); updateMissions(dt); updateTracers(dt); saveT += dt; if (saveT > 20) { saveT = 0; saveGame(); } } animPlayer(dt);
   updateCamera(dt);
   if (G.tipsy > G.time) { const k = Math.min(1, (G.tipsy - G.time) / 40); camera.rotateZ(Math.sin(G.time * 1.1) * .045 * k); camera.rotateY(Math.sin(G.time * .7) * .03 * k); }   /* a drink too many */
   G.skyUpdate(dt, G.hour, tgt, camera); if (!MOBILE || frameN % 2 === 0) G.seaUpdate(G.time); G.wheelUpdate(dt);
@@ -761,7 +762,7 @@ async function boot() {
   if (saved) { $('play').textContent = 'Continue'; $('look').textContent = 'Change your look'; $('wipe').style.display = 'inline'; }
   makeTraffic(MOBILE ? 12 : 48, MOBILE ? 20 : 70); makePeds(MOBILE ? 18 : 100);
   { const t = newCar('tank'); t.x = -140; t.z = 357.5; t.h = 0; t.g.position.set(t.x, 0, t.z); G.dockTank = t; }   // an army tank left in the docks, yours if you find it
-  setupEscape(); setupLair(scene); setupEstates(scene);   // Victor, the old bridge and the hide-out under it (before the physics, so its walls are solid there too)
+  setupEscape(); setupHeist(); setupLair(scene); setupEstates(scene);   // Victor, the old bridge and the hide-out under it (before the physics, so its walls are solid there too)
   status.textContent = 'Starting the physics'; await initPhysics(); setupJobs(scene);
   { let q = null; try { q = localStorage.getItem('papillon.quality'); let old = localStorage.getItem('papillon.fancy'); if (!q && old === '0') q = 'med'; } catch (e) { } applyQuality(QUAL[q] ? q : MOBILE ? 'low' : 'high', false); }
   status.textContent = 'Preparing the graphics'; await new Promise(r => setTimeout(r, 30));

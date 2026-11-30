@@ -122,7 +122,7 @@ export function makeAttackHeli(x, z, h) {
   hl.attack = true; return hl;
 }
 // a small propeller plane. It lives in the same list as the helicopter so getting in, the camera and the map all just work
-function newPlane(x, z, h) {
+export function newPlane(x, z, h) {
   const g = new T.Group(), body = M(0xf4f2ec, { roughness: .35 }), red = M(0xc8102e, { roughness: .4 }), blk = M(0x1c1d22), glass = M(0x152535, { roughness: .08, metalness: .3 });
   const fus = new T.Mesh(new T.CylinderGeometry(.75, .45, 7.4, 12).rotateZ(-Math.PI / 2), body); fus.position.set(-.3, 1.55, 0); fus.castShadow = true; g.add(fus);
   const nose = new T.Mesh(new T.CylinderGeometry(.45, .75, 1.2, 12).rotateZ(-Math.PI / 2), red); nose.position.set(3.95, 1.55, 0); g.add(nose);
