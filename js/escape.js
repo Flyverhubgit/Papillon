@@ -39,31 +39,40 @@ function updateLight(dt) {
   seenCd -= dt;
   if (st === 'canoe' || st === 'row') {
     const a = Math.atan2(-(pz - beam.tz), px - beam.tx), da = Math.abs(Math.atan2(Math.sin(a - lightA), Math.cos(a - lightA)));   // the beam turns about the y axis, so +x turns towards -z
-    if (d < 150 && d > 25 && da < Math.atan(14 / Math.max(d, 25)) * .9 + .02 && seenCd <= 0) { seenCd = 7; stars(4); G.say('SPOTTED by the searchlight! The guards open fire and the patrol boats are coming!', 4); }
+    if (d < 150 && d > 25 && da < Math.atan(14 / Math.max(d, 25)) * .9 + .02 && seenCd <= 0) { seenCd = 7; alert++; stars(heat()); G.say('SPOTTED by the searchlight!', 3); alertChase(); }
   }
 }
 
 // ---- the canoe, hidden in the reeds on the north shore ----
 // ---- the chase: the wall guards shoot at you on the run to the canoe, and two patrol launches hunt the canoe across the sea ----
-let wallT = 0, towerCd = 0, boardT = 0, chasers = [], chasing = false;
-const DASH = 80;   // seconds you have, from the top of the wall, to reach the canoe before the whole prison is on you
+let wallT = 0, towerCd = 0, boardT = 0, chasers = [], chasing = false, alert = 0, cleanRun = false;
+const heat = () => 0,   // no game police on the water: the prison alarm is its own system (boats search after 90 s)
+   huntStars = () => alert === 0 ? 1 : alert === 1 ? 3 : 5;   // every mistake raises the alert: silent = no stars at all
 function towerFire(dt, px, pz) {
   towerCd -= dt; if (towerCd > 0 || G.inside) return;
   let best = null, bd = 1e9; for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = JAIL.x + sx * 25, z = JAIL.z + sz * 21, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; best = { x, z }; } }
   if (!best || bd > 80) return; towerCd = .8 + Math.random() * .5; const hit = Math.random() < (bd < 30 ? .3 : .15), y = landHeight(best.x, best.z) + 11;
   G.tracer(best.x, y, best.z, px + (hit ? 0 : (Math.random() - .5) * 4), 1.2, pz + (hit ? 0 : (Math.random() - .5) * 4)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(7);
 }
-function spawnChasers() {
-  chasing = true; const ux = canoe.x - JAIL.x, uz = canoe.z - JAIL.z, ul = Math.hypot(ux, uz) || 1, nx = -uz / ul, nz = ux / ul;
-  let n = 0; for (const [o, s] of [[50, 1], [50, -1], [90, 1], [90, -1]]) { if (n >= 2) break; const x = canoe.x + nx * o * s - ux / ul * 10, z = canoe.z + nz * o * s - uz / ul * 10; if (landHeight(x, z) > .2) continue;
-    const b = newBoat(x, z, 0, 0, true); b.chase = true; b.hp = 60; b.h = Math.atan2(-(canoe.z - z), canoe.x - x); chasers.push({ b, cd: 1.5 + n }); n++; }
-  G.say('PATROL BOATS! They are coming after the canoe, row, row!', 5);
+let alarmT = 0, wantN = 0;
+function alertChase() {   // a mistake: the guards raise the alarm. Boats launch after 1.5 min and search for a SWIMMING man; they do not know about the canoe
+  wantN = Math.min(3, alert); if (alarmT <= 0) alarmT = 90;
+  G.say(alert === 1 ? 'Alarm! Guards think a prisoner is swimming. Boats launch soon. Stay far out and quiet.' : alert === 2 ? 'Second alarm. More boats will search the water. Keep away from the island!' : 'Full alarm! Three boats will sweep the bay. Almost hopeless.', 6);
+}
+function tickAlarm(dt) {
+  if (alarmT <= 0) return; alarmT -= dt; if (alarmT > 0) return; chasing = true; G.say('Patrol boats are out, searching the water for a swimmer.', 4);
+  for (const [ang, r] of [[.3, 75], [-.4, 85], [1.2, 80]]) { if (chasers.length >= wantN) break; const x = JAIL.x + Math.cos(ang) * r * 1.3, z = JAIL.z + Math.sin(ang) * r; if (landHeight(x, z) > .2) continue;
+    const b = newBoat(x, z, 0, 0, true); b.chase = true; b.hp = 60; b.h = ang; chasers.push({ b, cd: 1.5, lost: 0, mode: 'search', wx: x, wz: z }); }
 }
 function updateChasers(dt) {
-  for (const c of chasers) { const b = c.b, dx = canoe.x - b.x, dz = canoe.z - b.z, d = Math.hypot(dx, dz) || 1; let df = Math.atan2(-dz, dx) - b.h; while (df > Math.PI) df -= 6.283; while (df < -Math.PI) df += 6.283;
-    driveBoat(b, d > 12 ? 1 : .2, -Math.max(-1, Math.min(1, df * 2)), dt); const cap = d > 60 ? 7.4 : 6; if (b.v > cap) { b.vx *= cap / b.v; b.vz *= cap / b.v; b.v = cap; }
-    c.cd -= dt; if (d < 48 && c.cd <= 0 && G.player.ride === canoe) { c.cd = 1 + Math.random() * .6; const hit = Math.random() < (d < 22 ? .42 : .22); G.tracer(b.x, 1.4, b.z, canoe.x + (hit ? 0 : (Math.random() - .5) * 5), 1, canoe.z + (hit ? 0 : (Math.random() - .5) * 5)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(8); }
-    if (d < 5 && G.player.ride === canoe) { G.say('Rammed by the patrol boat! Keep rowing!', 2); canoe.vx *= .4; canoe.vz *= .4; G.hurt(5); b.vx *= -.3; b.vz *= -.3; } }
+  const pl = G.player, tx = pl.ride ? pl.ride.x : pl.x, tz = pl.ride ? pl.ride.z : pl.z, inBoat = pl.ride === canoe;
+  for (let i = chasers.length - 1; i >= 0; i--) { const c = chasers[i], b = c.b, d0 = Math.hypot(tx - b.x, tz - b.z); if (c.mode === 'search') { if (Math.hypot(c.wx - b.x, c.wz - b.z) < 14) { const a = Math.random() * 6.283, r = 40 + Math.random() * 110; c.wx = JAIL.x + Math.cos(a) * r * 1.2; c.wz = JAIL.z + Math.sin(a) * r; if (landHeight(c.wx, c.wz) > .2) { c.wx = b.x; c.wz = b.z; } } if (d0 < 38 && inBoat) { c.mode = 'chase'; G.say('A patrol boat saw your canoe! Break away!', 3); } }
+    const gx = c.mode === 'search' ? c.wx : tx, gz = c.mode === 'search' ? c.wz : tz, dx = gx - b.x, dz = gz - b.z, d = c.mode === 'search' ? d0 : Math.hypot(dx, dz) || 1, dd = Math.hypot(dx, dz) || 1; let df = Math.atan2(-dz, dx) - b.h; while (df > Math.PI) df -= 6.283; while (df < -Math.PI) df += 6.283;
+    driveBoat(b, dd > 12 ? (c.mode === 'search' ? .6 : 1) : .2, -Math.max(-1, Math.min(1, df * 2)), dt); const cap = [4.6, 5.0, 5.9, 6.9][Math.min(3, alert)] + (d > 60 ? .8 : 0); if (b.v > cap) { b.vx *= cap / b.v; b.vz *= cap / b.v; b.v = cap; }
+    c.lost = c.mode === 'chase' && d > 130 ? c.lost + dt : 0;
+    if (c.lost > 8) { c.b.chase = false; G.scene.remove(b.g); const k = G.boats.indexOf(b); if (k >= 0) G.boats.splice(k, 1); chasers.splice(i, 1); if (!chasers.length) { chasing = false; G.say('You shook the patrol boats off. Stay quiet now.', 4); } continue; }
+    c.cd -= dt; if (c.mode === 'chase' && d < 48 && c.cd <= 0 && inBoat) { c.cd = 1 + Math.random() * .6; const hit = Math.random() < (d < 22 ? .42 : .22); G.tracer(b.x, 1.4, b.z, tx + (hit ? 0 : (Math.random() - .5) * 5), 1, tz + (hit ? 0 : (Math.random() - .5) * 5)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(8); }
+    if (c.mode === 'chase' && d < 5 && inBoat) { G.say('Rammed by the patrol boat! Keep rowing!', 2); canoe.vx *= .4; canoe.vz *= .4; G.hurt(5); b.vx *= -.3; b.vz *= -.3; } }
 }
 function endChase() { for (const c of chasers) { c.b.chase = false; c.b.hp = 0; c.b.g.visible = false; const i = G.boats.indexOf(c.b); if (i >= 0) G.boats.splice(i, 1); G.scene.remove(c.b.g); } chasers = []; chasing = false; }
 function hideCanoe(cx, cz) {
@@ -74,14 +83,15 @@ function hideCanoe(cx, cz) {
 }
 
 function reset() {
-  endChase(); wallT = 0; boardT = 0; drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
+  alert = 0; alarmT = 0; wantN = 0; cleanRun = false; endChase(); wallT = 0; boardT = 0; drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
   const g = guard(); if (g && g.down > 0) g.down = .5; if (g && baseYaw !== null) { g.yaw = baseYaw; baseYaw = null; }
   if (canoe) { if (G.player.ride === canoe) G.player.ride = null; canoe.x = canoeHome.x; canoe.z = canoeHome.z; canoe.h = 0; canoe.vx = canoe.vz = canoe.v = 0; }
 }
 function fail(why) { if (st === 'idle') return; reset(); cool = 30; G.say('Escape failed: ' + why + '. Dega will help you try again.', 6); }
 function win() {
   reset(); cool = 600; G.money += PAY; if (G.onMoney) G.onMoney(PAY); if (G.sfx && G.sfx.cash) G.sfx.cash(); G.jailed = false; G.stars = 0; G.lostT = 0; if (G.onStars) G.onStars();
-  G.say('The search party gives up. YOU ARE FREE. A man like Papillon always finds a way. +$' + PAY, 10);
+  if (cleanRun) { G.money += 3000; if (G.onMoney) G.onMoney(3000); }
+  G.say('The search party gives up. YOU ARE FREE. A man like Papillon always finds a way. +$' + PAY + (cleanRun ? '  +$3000 for a silent escape: nobody ever saw you' : ''), 10);
 }
 
 // ---- the steel pipe: lies in the yard; you carry it in your right hand ----
@@ -156,14 +166,14 @@ function climbing(dt) {
 }
 function overWall() {
   const p = G.player;
-  p.x = p.px = JAIL.x - 28.5; p.z = p.pz = JAIL.z - 1; p.y = landHeight(p.x, p.z) + 1; p.vy = 0; p.isle = true; p.swim = false; stars(3);
+  p.x = p.px = JAIL.x - 28.5; p.z = p.pz = JAIL.z - 1; p.y = landHeight(p.x, p.z) + 1; p.vy = 0; p.isle = true; p.swim = false; stars(heat());
   wallT = 0; towerCd = 1.5; st = 'canoe'; goalM = addMarker({ x: canoeHome.x, z: canoeHome.z, y: 0, type: 'goal', icon: '!', text: 'HIDDEN CANOE', color: 0xc8a050, onEnter: board });
   setHud('ALARM! Run north round the island to the canoe hidden in the reeds on the shore!');
   G.say('Over the wall! The alarm is ringing, the guards are shooting. The canoe is hidden in the reeds on the north shore: RUN! Stay out of the searchlight.', 8);
 }
 function board() {
   if (st !== 'canoe') return; const p = G.player; drop(goalM); goalM = null;
-  p.ride = canoe; p.swim = false; p.isle = false; canoe.vx = canoe.vz = canoe.v = 0; canoe.h = 0; st = 'row'; wpI = 0; boardT = 0; stars(3);
+  p.ride = canoe; p.swim = false; p.isle = false; canoe.vx = canoe.vz = canoe.v = 0; canoe.h = 0; st = 'row'; wpI = 0; boardT = 0; stars(heat());
   G.say('In the canoe. Row (W) and steer (A/D). Round the north of the island, then east to the mainland. Keep out of the searchlight!', 8); nextWp();
 }
 function nextWp() { drop(goalM); const w = WP[wpI]; goalM = addMarker({ x: w.x, z: w.z, y: 0, type: 'goal', icon: '!', text: w.t, color: 0x3a7bd5, onEnter: () => {} }); setHud(wpI === 0 ? 'Row north round the island, away from the guards and the searchlight' : 'Row east to the mainland shore'); }
@@ -186,7 +196,7 @@ export function setupEscape() {
   addMarker({ x: dx + .9, z: dz, y: landHeight(dx, dz), type: 'story', icon: '★', text: 'DEGA', color: 0xd9731f, onEnter: talk });
   const ob = G.onBusted; G.onBusted = () => { if (st !== 'idle') fail('you were arrested'); if (ob) ob(); };
   G.onJailed = () => { if (st === 'idle' && cool <= 0) G.say('An old convict in the yard waves you over: "Psst, newcomer." (DEGA is marked on your map)', 7); };
-  G.escapeDBG = { get chasers() { return chasers; }, get wallT() { return wallT; }, get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
+  G.escapeDBG = { get alarmT() { return alarmT; }, get chasing() { return chasing; }, get alert() { return alert; }, mistake() { alert++; stars(heat()); alertChase(); }, get chasers() { return chasers; }, get wallT() { return wallT; }, get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
 }
 // on-screen arrow: points at the current goal, relative to where the camera looks
 let arrowEl = null;
@@ -215,14 +225,14 @@ export function updateEscape(dt) {
   if (st === 'climb') { climbing(dt); return; }
   const pl = G.player; if (pl.health <= 0) { fail('you died'); return; }
   const px = pl.car ? pl.car.x : pl.ride ? pl.ride.x : pl.x, pz = pl.car ? pl.car.z : pl.ride ? pl.ride.z : pl.z;
-  if (st === 'canoe') { wallT += dt; towerFire(dt, px, pz); const left = Math.ceil(DASH - wallT); if (left <= 20) setHud('ALARM! The guards are closing in: ' + left + ' s to reach the canoe!'); if (wallT > DASH) { fail('the guards caught you before the canoe'); return; } }
-  if (st === 'canoe') { stars(3); if (pl.swim && Math.hypot(px - canoeHome.x, pz - canoeHome.z) < 14) board(); return; }   // swam out to it: in you get
+  if (st === 'canoe') { wallT += dt; if (alert > 0) { towerFire(dt, px, pz); tickAlarm(dt); if (chasing) updateChasers(dt); } }
+  if (st === 'canoe') { stars(heat()); if (pl.swim && Math.hypot(px - canoeHome.x, pz - canoeHome.z) < 14) board(); return; }   // swam out to it: in you get
   if (st === 'row') {
-    stars(3); boardT += dt; if (!chasing && boardT > 3) spawnChasers(); if (chasing) updateChasers(dt);
+    stars(heat()); boardT += dt; tickAlarm(dt); if (chasing) updateChasers(dt);
     if (pl.ride !== canoe) { if (px > COAST) fail('you left the canoe'); else pl.ride = canoe; }
     const w = WP[wpI]; if (w && Math.hypot(canoe.x - w.x, canoe.z - w.z) < 16) { wpI++; if (wpI < WP.length) nextWp(); }
     if (wpI >= WP.length || canoe.x > COAST - 6) {   // landed: out of the canoe and running
-      drop(goalM); goalM = null; pl.ride = null; pl.swim = false; pl.x = pl.px = COAST + 4; pl.z = pl.pz = canoe.z; pl.y = 0; st = 'hunt'; endChase(); stars(5);
+      drop(goalM); goalM = null; pl.ride = null; pl.swim = false; pl.x = pl.px = COAST + 4; pl.z = pl.pz = canoe.z; pl.y = 0; st = 'hunt'; cleanRun = alert === 0; alarmT = 0; endChase(); stars(huntStars());
       G.say('You are ashore. The search party is everywhere: helicopters, patrol cars, roadblocks. Steal a car and get to the hide-out under the big road bridge!', 9);
       goalM = addMarker({ x: BRG.x, z: BRG.z, y: 0, type: 'goal', icon: '!', text: 'HIDE-OUT', color: 0x3ac86a, onEnter: () => {} });
     }
@@ -231,6 +241,6 @@ export function updateEscape(dt) {
   if (st === 'hunt' || st === 'hide') {
     const near = Math.hypot(px - BRG.x, pz - BRG.z) < 12 && Math.abs(pz - BRG.z) < 9 && !pl.ride;
     if (near) { if (st === 'hunt') { st = 'hide'; hideT = 0; } hideT += dt; setHud('Stay hidden under the bridge... ' + Math.max(0, Math.ceil(HIDE - hideT)) + ' s'); if (G.stars > 0 && hideT > HIDE * .5) { G.stars = Math.min(G.stars, 2); if (G.onStars) G.onStars(); } if (hideT >= HIDE) win(); }
-    else { if (st === 'hide') { st = 'hunt'; hideT = 0; } stars(5); setHud('The search party is hunting you. Get to the hide-out under the big road bridge!'); }
+    else { if (st === 'hide') { st = 'hunt'; hideT = 0; } stars(huntStars()); setHud('The search party is hunting you. Get to the hide-out under the big road bridge!'); }
   }
 }
