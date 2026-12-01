@@ -182,7 +182,8 @@ canvas.addEventListener('pointerup', endTouch); canvas.addEventListener('pointer
 const tb = { jump: false };
 const hold = (el, on, off) => { el.addEventListener('pointerdown', e => { e.preventDefault(); on(); }); if (off) for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); };
 hold($('bCar'), () => { inp.enter = true; });
-hold($('bJump'), () => { tb.jump = true; }, () => { tb.jump = false; });
+let jumpDownT = 0;   // in a car a quick tap on this button switches the camera (in-car / chase); holding it still brakes
+hold($('bJump'), () => { tb.jump = true; jumpDownT = performance.now(); }, () => { tb.jump = false; const p = G.player; if (playing && !menuOpen && p && p.car && performance.now() - jumpDownT < 220) { G.inCar = !G.inCar; say(G.inCar ? 'In-car view (tap Brake for chase camera)' : 'Chase camera (tap Brake for in-car view)', 2); } });
 hold($('bHit'), () => { inp.punch = true; tb.down = true; }, () => { tb.down = false; });
 hold($('bAim'), () => { aimHeld = !aimHeld; $('bAim').classList.toggle('on', aimHeld); });
 hold($('bNade'), () => { const p = G.player; if (playing && !menuOpen && p && !p.car && !p.ride && !p.swim && !G.inside) throwGrenade(); });
