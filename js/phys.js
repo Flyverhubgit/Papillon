@@ -87,12 +87,12 @@ G.physDrive = (c, thr, steer, hb, dt) => {
   if (thr > 0) { if (fwd < -1) brake = e.m * .03; engine = thr * e.m * sp.acc * 1.2 * (sp.bike ? 1.1 : 1) * Math.max(0, 1 - Math.pow(av / (sp.max * 1.03), 2)); }   // a bike has less weight to push up a hill, so a bit more punch keeps it from stalling on slopes
   else if (thr < 0) { if (fwd > 1.5) brake = e.m * .03 * -thr; else engine = thr * e.m * sp.acc * .8 * Math.max(0, 1 - av / (sp.max * .3)); }
   else brake = e.m * .009;
-  const ang = -steer * (sp.bike ? .42 / (1 + av * .16) : .6 / (1 + av * .085));   // less lock the faster you go, and a motorbike turns by leaning more than by steering
+  const ang = -steer * (sp.bike ? .36 / (1 + av * .3) : .6 / (1 + av * .085));   // less lock the faster you go, and a motorbike turns by leaning more than by steering
   e.steer += (ang - e.steer) * Math.min(1, dt * 8); vc.setWheelSteering(0, e.steer); vc.setWheelSteering(1, e.steer);
   const wet = 1 - .3 * (G.wet || 0);
   for (let i = 0; i < 4; i++) { const rear = i >= 2; vc.setWheelEngineForce(i, rear ? engine * .5 * ENG : 0); vc.setWheelBrake(i, rear && hb ? e.m * .05 : brake); vc.setWheelFrictionSlip(i, (rear ? (hb ? 1.0 : sp.bike ? 6 : 3.0) : 3.4) * wet); }
   // extra grip: the sideways part of the speed fades out by itself (not with the handbrake, so you can still drift on purpose)
-  if (!sp.bike && !sp.tank && !hb && av > 3) { tmpV2.set(0, 0, 1).applyQuaternion(tmpQ); const lat = v.x * tmpV2.x + v.y * tmpV2.y + v.z * tmpV2.z, k = Math.min(.6, dt * 5 * (1 - .3 * (G.wet || 0))); e.body.setLinvel({ x: v.x - tmpV2.x * lat * k, y: v.y, z: v.z - tmpV2.z * lat * k }, true); }
+  if (!sp.tank && !hb && av > 3) { tmpV2.set(0, 0, 1).applyQuaternion(tmpQ); const lat = v.x * tmpV2.x + v.y * tmpV2.y + v.z * tmpV2.z, k = Math.min(.6, dt * 5 * (1 - .3 * (G.wet || 0))); e.body.setLinvel({ x: v.x - tmpV2.x * lat * k, y: v.y, z: v.z - tmpV2.z * lat * k }, true); }
   if (sp.bike) c.leanT = steer * Math.min(1, av / 14) * .5;   // a motorbike leans into the bend
   if (sp.tank && Math.abs(steer) > .1) { const w = e.body.angvel(); e.body.setAngvel({ x: w.x, y: -steer * (fwd < -.5 ? -1 : 1) * 1.0, z: w.z }, true); }   // a tank turns on its tracks, even standing still
   e.driven = G.time; if (e.body.isSleeping()) e.body.wakeUp();

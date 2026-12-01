@@ -107,8 +107,8 @@ function grabPipe() {
   if (st !== 'pipe') return; drop(goalM); goalM = null;
   if (pipeGround) { if (pipeGround.userData.beam) G.scene.remove(pipeGround.userData.beam); G.scene.remove(pipeGround); pipeGround = null; }
   hasPipe = true; st = 'guard';
-  const hand = G.player.h && G.player.h.getObjectByName('mixamorigRightHand');
-  if (hand) { const ws = new T.Vector3(); hand.getWorldScale(ws); const k = 1 / (ws.y || 1); pipeHand = pipeMesh(.025 * k); pipeHand.scale.set(1, .75 * k, 1); pipeHand.position.set(0, .16 * k, 0); hand.add(pipeHand); }
+  const hand = G.player.h && (G.player.h.getObjectByName('WristR') || G.player.h.getObjectByName('mixamorigRightHand'));
+  if (hand) { const ws = new T.Vector3(); hand.getWorldScale(ws); pipeHand = pipeMesh(.025); pipeHand.scale.set(1 / (ws.x || 1), .75 / (ws.y || 1), 1 / (ws.z || 1)); pipeHand.position.set(0, .06 / (ws.y || 1), 0); pipeHand.rotation.x = Math.PI / 2; hand.add(pipeHand); }   // the hand bone is scaled (x/z about 95), so the pipe cancels each axis
   setHud('Creep up BEHIND the guard and hit him with the pipe. If he sees you, or you hit him from the front, it is over.');
   G.say('You have a steel pipe. Stay out of his sight, come up from behind and swing (punch). Quietly.', 7);
 }
@@ -198,7 +198,7 @@ export function setupEscape() {
   addMarker({ x: dx + .9, z: dz, y: landHeight(dx, dz), type: 'story', icon: '★', text: 'DEGA', color: 0xd9731f, onEnter: talk });
   const ob = G.onBusted; G.onBusted = () => { if (st !== 'idle') fail('you were arrested'); if (ob) ob(); };
   G.onJailed = () => { if (st === 'idle' && cool <= 0) G.say('An old convict in the yard waves you over: "Psst, newcomer." (DEGA is marked on your map)', 7); };
-  G.escapeDBG = { get alarmT() { return alarmT; }, get chasing() { return chasing; }, get alert() { return alert; }, mistake() { alert++; stars(heat()); alertChase(); }, get chasers() { return chasers; }, get wallT() { return wallT; }, get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
+  G.escapeDBG = { get pipeHand() { return pipeHand; }, grabPipe, get alarmT() { return alarmT; }, get chasing() { return chasing; }, get alert() { return alert; }, mistake() { alert++; stars(heat()); alertChase(); }, get chasers() { return chasers; }, get wallT() { return wallT; }, get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
 }
 // on-screen arrow: points at the current goal, relative to where the camera looks
 let arrowEl = null;

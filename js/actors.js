@@ -507,6 +507,7 @@ function ikLimb(a, b, c, tgt, pole) {
 }
 const PEG = new T.Vector3(), POLE = new T.Vector3(), BIKEMX = { FootL: 'mixamorigLeftFoot', FootR: 'mixamorigRightFoot', WristL: 'mixamorigLeftHand', WristR: 'mixamorigRightHand' };
 export function bikePose(n, chop) {
+  if (n.ik && n.ik !== 'no') { let o = n.ik[0]; while (o && o !== n.h) o = o.parent; if (!o) n.ik = null; }   // the body was rebuilt (new look): the cached leg bones are dead, find the new ones
   if (!n.ik) { const f = k => n.h.getObjectByName(k) || n.h.getObjectByName(MXALIAS[k] || BIKEMX[k]), L = ['UpperLegL', 'LowerLegL', 'FootL', 'UpperArmL', 'LowerArmL', 'WristL', 'UpperLegR', 'LowerLegR', 'FootR', 'UpperArmR', 'LowerArmR', 'WristR'].map(f); n.ik = L.every(Boolean) ? L : 'no'; }
   if (n.ik === 'no') return; const q = n.ik; n.h.updateMatrixWorld(true);
   for (const sd of [1, -1]) {
