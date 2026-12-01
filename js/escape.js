@@ -54,7 +54,8 @@ function towerFire(dt, px, pz) {
   if (!best || bd > 80) return; towerCd = .8 + Math.random() * .5; const hit = Math.random() < (bd < 30 ? .3 : .15), y = landHeight(best.x, best.z) + 11;
   G.tracer(best.x, y, best.z, px + (hit ? 0 : (Math.random() - .5) * 4), 1.2, pz + (hit ? 0 : (Math.random() - .5) * 4)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(7);
 }
-let alarmT = 0, wantN = 0;
+let alarmT = 0, wantN = 0, searchT = 0;
+const searchR = () => Math.min(450, 60 + searchT / 30 * 50);   // the search area grows 50 m every 30 s
 function alertChase() {   // a mistake: the guards raise the alarm. Boats launch after 1.5 min and search for a SWIMMING man; they do not know about the canoe
   wantN = Math.min(3, alert); if (alarmT <= 0) alarmT = 90;
   G.say(alert === 1 ? 'Alarm! Guards think a prisoner is swimming. Boats launch soon. Stay far out and quiet.' : alert === 2 ? 'Second alarm. More boats will search the water. Keep away from the island!' : 'Full alarm! Three boats will sweep the bay. Almost hopeless.', 6);
@@ -65,8 +66,9 @@ function tickAlarm(dt) {
     const b = newBoat(x, z, 0, 0, true); b.chase = true; b.hp = 60; b.h = ang; chasers.push({ b, cd: 1.5, lost: 0, mode: 'search', wx: x, wz: z }); }
 }
 function updateChasers(dt) {
+  searchT += dt;
   const pl = G.player, tx = pl.ride ? pl.ride.x : pl.x, tz = pl.ride ? pl.ride.z : pl.z, inBoat = pl.ride === canoe;
-  for (let i = chasers.length - 1; i >= 0; i--) { const c = chasers[i], b = c.b, d0 = Math.hypot(tx - b.x, tz - b.z); if (c.mode === 'search') { if (Math.hypot(c.wx - b.x, c.wz - b.z) < 14) { const a = Math.random() * 6.283, r = 40 + Math.random() * 110; c.wx = JAIL.x + Math.cos(a) * r * 1.2; c.wz = JAIL.z + Math.sin(a) * r; if (landHeight(c.wx, c.wz) > .2) { c.wx = b.x; c.wz = b.z; } } if (d0 < 38 && inBoat) { c.mode = 'chase'; G.say('A patrol boat saw your canoe! Break away!', 3); } }
+  for (let i = chasers.length - 1; i >= 0; i--) { const c = chasers[i], b = c.b, d0 = Math.hypot(tx - b.x, tz - b.z); if (c.mode === 'search') { if (Math.hypot(c.wx - b.x, c.wz - b.z) < 14) { const a = Math.random() * 6.283, r = 30 + Math.random() * Math.max(20, searchR()); c.wx = JAIL.x + Math.cos(a) * r * 1.2; c.wz = JAIL.z + Math.sin(a) * r; if (landHeight(c.wx, c.wz) > .2) { c.wx = b.x; c.wz = b.z; } } if (d0 < 38 && inBoat) { c.mode = 'chase'; G.say('A patrol boat saw your canoe! Break away!', 3); } }
     const gx = c.mode === 'search' ? c.wx : tx, gz = c.mode === 'search' ? c.wz : tz, dx = gx - b.x, dz = gz - b.z, d = c.mode === 'search' ? d0 : Math.hypot(dx, dz) || 1, dd = Math.hypot(dx, dz) || 1; let df = Math.atan2(-dz, dx) - b.h; while (df > Math.PI) df -= 6.283; while (df < -Math.PI) df += 6.283;
     driveBoat(b, dd > 12 ? (c.mode === 'search' ? .6 : 1) : .2, -Math.max(-1, Math.min(1, df * 2)), dt); const cap = [4.6, 5.0, 5.9, 6.9][Math.min(3, alert)] + (d > 60 ? .8 : 0); if (b.v > cap) { b.vx *= cap / b.v; b.vz *= cap / b.v; b.v = cap; }
     c.lost = c.mode === 'chase' && d > 130 ? c.lost + dt : 0;
@@ -83,7 +85,7 @@ function hideCanoe(cx, cz) {
 }
 
 function reset() {
-  alert = 0; alarmT = 0; wantN = 0; cleanRun = false; endChase(); wallT = 0; boardT = 0; drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
+  alert = 0; alarmT = 0; wantN = 0; searchT = 0; cleanRun = false; endChase(); wallT = 0; boardT = 0; drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
   const g = guard(); if (g && g.down > 0) g.down = .5; if (g && baseYaw !== null) { g.yaw = baseYaw; baseYaw = null; }
   if (canoe) { if (G.player.ride === canoe) G.player.ride = null; canoe.x = canoeHome.x; canoe.z = canoeHome.z; canoe.h = 0; canoe.vx = canoe.vz = canoe.v = 0; }
 }
