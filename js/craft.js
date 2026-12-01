@@ -362,7 +362,7 @@ export function setupCraft(scene) {
 export function updateCraft(dt) {
   const p = G.player;
   const BF = (((G.Q && G.Q.car) || 320) * .8) ** 2, bx = G.camera ? G.camera.position.x : p.x, bz = G.camera ? G.camera.position.z : p.z;
-  for (const b of G.boats) { if (b !== p.ride) { if (b.v > .05) driveBoat(b, 0, 0, dt); placeBoat(b); } b.g.visible = b === p.ride || (b.x - bx) ** 2 + (b.z - bz) ** 2 < BF; }   // boats far away are not drawn
+  for (const b of G.boats) { if (b !== p.ride) { if (b.v > .05 && !b.chase) driveBoat(b, 0, 0, dt); placeBoat(b); } b.g.visible = b === p.ride || (b.x - bx) ** 2 + (b.z - bz) ** 2 < BF; }   // boats far away are not drawn
   boatDamage(dt);
   for (const h of G.helis) if (h !== p.ride) flyHeli(h, 0, 0, -1, dt, false);
   updateCopter(dt); updatePoliceBoats(dt); airDamage(dt);

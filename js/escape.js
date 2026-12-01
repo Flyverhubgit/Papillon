@@ -6,7 +6,7 @@ import * as T from 'three';
 import { G, JAIL, landHeight, COAST, BRG } from './world.js';
 import { addMarker, markers } from './shops.js';
 import { makeNPC, playAnim } from './actors.js';
-import { makeCanoe } from './craft.js';
+import { makeCanoe, newBoat, driveBoat } from './craft.js';
 
 const PAY = 5000, HIDE = 12;
 const DIR = { x: -.2, z: -.98 };   // the way the canoe lies from the island (north)
@@ -44,6 +44,28 @@ function updateLight(dt) {
 }
 
 // ---- the canoe, hidden in the reeds on the north shore ----
+// ---- the chase: the wall guards shoot at you on the run to the canoe, and two patrol launches hunt the canoe across the sea ----
+let wallT = 0, towerCd = 0, boardT = 0, chasers = [], chasing = false;
+const DASH = 80;   // seconds you have, from the top of the wall, to reach the canoe before the whole prison is on you
+function towerFire(dt, px, pz) {
+  towerCd -= dt; if (towerCd > 0 || G.inside) return;
+  let best = null, bd = 1e9; for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = JAIL.x + sx * 25, z = JAIL.z + sz * 21, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; best = { x, z }; } }
+  if (!best || bd > 80) return; towerCd = .8 + Math.random() * .5; const hit = Math.random() < (bd < 30 ? .3 : .15), y = landHeight(best.x, best.z) + 11;
+  G.tracer(best.x, y, best.z, px + (hit ? 0 : (Math.random() - .5) * 4), 1.2, pz + (hit ? 0 : (Math.random() - .5) * 4)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(7);
+}
+function spawnChasers() {
+  chasing = true; const ux = canoe.x - JAIL.x, uz = canoe.z - JAIL.z, ul = Math.hypot(ux, uz) || 1, nx = -uz / ul, nz = ux / ul;
+  let n = 0; for (const [o, s] of [[50, 1], [50, -1], [90, 1], [90, -1]]) { if (n >= 2) break; const x = canoe.x + nx * o * s - ux / ul * 10, z = canoe.z + nz * o * s - uz / ul * 10; if (landHeight(x, z) > .2) continue;
+    const b = newBoat(x, z, 0, 0, true); b.chase = true; b.hp = 60; b.h = Math.atan2(-(canoe.z - z), canoe.x - x); chasers.push({ b, cd: 1.5 + n }); n++; }
+  G.say('PATROL BOATS! They are coming after the canoe, row, row!', 5);
+}
+function updateChasers(dt) {
+  for (const c of chasers) { const b = c.b, dx = canoe.x - b.x, dz = canoe.z - b.z, d = Math.hypot(dx, dz) || 1; let df = Math.atan2(-dz, dx) - b.h; while (df > Math.PI) df -= 6.283; while (df < -Math.PI) df += 6.283;
+    driveBoat(b, d > 12 ? 1 : .2, -Math.max(-1, Math.min(1, df * 2)), dt); const cap = d > 60 ? 7.4 : 6; if (b.v > cap) { b.vx *= cap / b.v; b.vz *= cap / b.v; b.v = cap; }
+    c.cd -= dt; if (d < 48 && c.cd <= 0 && G.player.ride === canoe) { c.cd = 1 + Math.random() * .6; const hit = Math.random() < (d < 22 ? .42 : .22); G.tracer(b.x, 1.4, b.z, canoe.x + (hit ? 0 : (Math.random() - .5) * 5), 1, canoe.z + (hit ? 0 : (Math.random() - .5) * 5)); if (G.sfx) G.sfx.shot(true); if (hit) G.hurt(8); }
+    if (d < 5 && G.player.ride === canoe) { G.say('Rammed by the patrol boat! Keep rowing!', 2); canoe.vx *= .4; canoe.vz *= .4; G.hurt(5); b.vx *= -.3; b.vz *= -.3; } }
+}
+function endChase() { for (const c of chasers) { c.b.chase = false; c.b.hp = 0; c.b.g.visible = false; const i = G.boats.indexOf(c.b); if (i >= 0) G.boats.splice(i, 1); G.scene.remove(c.b.g); } chasers = []; chasing = false; }
 function hideCanoe(cx, cz) {
   const gm = new T.MeshStandardMaterial({ color: 0x4f7a34, roughness: 1 }), gm2 = new T.MeshStandardMaterial({ color: 0x6b8f3c, roughness: 1 }), dry = new T.MeshStandardMaterial({ color: 0x9c8a4a, roughness: 1 });
   const clump = (x, z, s) => { const g = new T.Group(); for (let i = 0; i < 9; i++) { const h = (1.3 + Math.random() * 1.0) * s, m = new T.Mesh(new T.ConeGeometry(.06 * s, h, 4), Math.random() < .3 ? dry : (Math.random() < .5 ? gm : gm2)); m.position.set((Math.random() - .5) * .8 * s, h / 2 - .1, (Math.random() - .5) * .8 * s); m.rotation.set((Math.random() - .5) * .25, 0, (Math.random() - .5) * .25); g.add(m); } g.position.set(x, -.9, z); G.scene.add(g); };
@@ -52,7 +74,7 @@ function hideCanoe(cx, cz) {
 }
 
 function reset() {
-  drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
+  endChase(); wallT = 0; boardT = 0; drop(goalM); goalM = null; drop(koM); koM = null; st = 'idle'; hideT = 0; wpI = 0; setHud(''); dropPipe(); notice = 0;
   const g = guard(); if (g && g.down > 0) g.down = .5; if (g && baseYaw !== null) { g.yaw = baseYaw; baseYaw = null; }
   if (canoe) { if (G.player.ride === canoe) G.player.ride = null; canoe.x = canoeHome.x; canoe.z = canoeHome.z; canoe.h = 0; canoe.vx = canoe.vz = canoe.v = 0; }
 }
@@ -135,13 +157,13 @@ function climbing(dt) {
 function overWall() {
   const p = G.player;
   p.x = p.px = JAIL.x - 28.5; p.z = p.pz = JAIL.z - 1; p.y = landHeight(p.x, p.z) + 1; p.vy = 0; p.isle = true; p.swim = false; stars(3);
-  st = 'canoe'; goalM = addMarker({ x: canoeHome.x, z: canoeHome.z, y: 0, type: 'goal', icon: '!', text: 'HIDDEN CANOE', color: 0xc8a050, onEnter: board });
+  wallT = 0; towerCd = 1.5; st = 'canoe'; goalM = addMarker({ x: canoeHome.x, z: canoeHome.z, y: 0, type: 'goal', icon: '!', text: 'HIDDEN CANOE', color: 0xc8a050, onEnter: board });
   setHud('ALARM! Run north round the island to the canoe hidden in the reeds on the shore!');
   G.say('Over the wall! The alarm is ringing, the guards are shooting. The canoe is hidden in the reeds on the north shore: RUN! Stay out of the searchlight.', 8);
 }
 function board() {
   if (st !== 'canoe') return; const p = G.player; drop(goalM); goalM = null;
-  p.ride = canoe; p.swim = false; p.isle = false; canoe.vx = canoe.vz = canoe.v = 0; canoe.h = 0; st = 'row'; wpI = 0; stars(3);
+  p.ride = canoe; p.swim = false; p.isle = false; canoe.vx = canoe.vz = canoe.v = 0; canoe.h = 0; st = 'row'; wpI = 0; boardT = 0; stars(3);
   G.say('In the canoe. Row (W) and steer (A/D). Round the north of the island, then east to the mainland. Keep out of the searchlight!', 8); nextWp();
 }
 function nextWp() { drop(goalM); const w = WP[wpI]; goalM = addMarker({ x: w.x, z: w.z, y: 0, type: 'goal', icon: '!', text: w.t, color: 0x3a7bd5, onEnter: () => {} }); setHud(wpI === 0 ? 'Row north round the island, away from the guards and the searchlight' : 'Row east to the mainland shore'); }
@@ -164,7 +186,7 @@ export function setupEscape() {
   addMarker({ x: dx + .9, z: dz, y: landHeight(dx, dz), type: 'story', icon: '★', text: 'DEGA', color: 0xd9731f, onEnter: talk });
   const ob = G.onBusted; G.onBusted = () => { if (st !== 'idle') fail('you were arrested'); if (ob) ob(); };
   G.onJailed = () => { if (st === 'idle' && cool <= 0) G.say('An old convict in the yard waves you over: "Psst, newcomer." (DEGA is marked on your map)', 7); };
-  G.escapeDBG = { get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
+  G.escapeDBG = { get chasers() { return chasers; }, get wallT() { return wallT; }, get st() { return st; }, set st(v) { st = v; }, get notice() { return notice; }, reset, start, knockOut, climb, board, talk, canoe, canoeHome, WP, beam, get hideT() { return hideT; }, get lightA() { return lightA; } };
 }
 // on-screen arrow: points at the current goal, relative to where the camera looks
 let arrowEl = null;
@@ -193,12 +215,14 @@ export function updateEscape(dt) {
   if (st === 'climb') { climbing(dt); return; }
   const pl = G.player; if (pl.health <= 0) { fail('you died'); return; }
   const px = pl.car ? pl.car.x : pl.ride ? pl.ride.x : pl.x, pz = pl.car ? pl.car.z : pl.ride ? pl.ride.z : pl.z;
+  if (st === 'canoe') { wallT += dt; towerFire(dt, px, pz); const left = Math.ceil(DASH - wallT); if (left <= 20) setHud('ALARM! The guards are closing in: ' + left + ' s to reach the canoe!'); if (wallT > DASH) { fail('the guards caught you before the canoe'); return; } }
   if (st === 'canoe') { stars(3); if (pl.swim && Math.hypot(px - canoeHome.x, pz - canoeHome.z) < 14) board(); return; }   // swam out to it: in you get
   if (st === 'row') {
-    stars(3); if (pl.ride !== canoe) { if (px > COAST) fail('you left the canoe'); else pl.ride = canoe; }
+    stars(3); boardT += dt; if (!chasing && boardT > 3) spawnChasers(); if (chasing) updateChasers(dt);
+    if (pl.ride !== canoe) { if (px > COAST) fail('you left the canoe'); else pl.ride = canoe; }
     const w = WP[wpI]; if (w && Math.hypot(canoe.x - w.x, canoe.z - w.z) < 16) { wpI++; if (wpI < WP.length) nextWp(); }
     if (wpI >= WP.length || canoe.x > COAST - 6) {   // landed: out of the canoe and running
-      drop(goalM); goalM = null; pl.ride = null; pl.swim = false; pl.x = pl.px = COAST + 4; pl.z = pl.pz = canoe.z; pl.y = 0; st = 'hunt'; stars(5);
+      drop(goalM); goalM = null; pl.ride = null; pl.swim = false; pl.x = pl.px = COAST + 4; pl.z = pl.pz = canoe.z; pl.y = 0; st = 'hunt'; endChase(); stars(5);
       G.say('You are ashore. The search party is everywhere: helicopters, patrol cars, roadblocks. Steal a car and get to the hide-out under the big road bridge!', 9);
       goalM = addMarker({ x: BRG.x, z: BRG.z, y: 0, type: 'goal', icon: '!', text: 'HIDE-OUT', color: 0x3ac86a, onEnter: () => {} });
     }
