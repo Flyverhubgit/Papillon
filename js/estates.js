@@ -34,7 +34,7 @@ function fence(g, x0, z0, x1, z1, h, bar, solid) {
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / .55)), ang = Math.atan2(z1 - z0, x1 - x0);
   for (let i = 0; i <= n; i++) { const t = i / n, m = new T.Mesh(geoBox, mats.iron); m.scale.set(.05, h, .05); m.position.set(x0 + (x1 - x0) * t, h / 2, z0 + (z1 - z0) * t); g.add(m); }
   for (const yy of [.25, h - .15]) { const m = new T.Mesh(geoBox, mats.iron); m.scale.set(L, .07, .07); m.position.set((x0 + x1) / 2, yy, (z0 + z1) / 2); m.rotation.y = -ang; g.add(m); }
-  if (solid) addBox(Math.min(x0, x1) - .15, Math.min(z0, z1) - .15, Math.max(x0, x1) + .15, Math.max(z0, z1) + .15, h);
+  if (solid) addBox(Math.min(x0, x1) - .15, Math.min(z0, z1) - .15, Math.max(x0, x1) + .15, Math.max(z0, z1) + .15, h).link = true;   // you cannot walk through it, but bullets fly between the wires
 }
 
 /* ======================================================== 1. the Syndicate's villa ======================================================== */

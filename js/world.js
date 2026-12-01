@@ -146,7 +146,7 @@ export function collide(p, r) {
 export function wallAt(x, z) {
   for (const it of big) if (!it.sea && x > it.x0 && x < it.x1 && z > it.z0 && z < it.z1) return true;
   const a = grid.get(gk(Math.floor(x / CG), Math.floor(z / CG)));
-  if (a) for (const it of a) if (it.b && !it.off && x > it.x0 && x < it.x1 && z > it.z0 && z < it.z1) return true;
+  if (a) for (const it of a) if (it.b && !it.off && !it.link && x > it.x0 && x < it.x1 && z > it.z0 && z < it.z1) return true;
   return false;
 }
 export function solidAt(x, z) {
