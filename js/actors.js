@@ -86,6 +86,8 @@ export function prepPeople(models) {
       for (const t of Bc.tracks) if (!low.test(t.name)) tr2.push(new t.constructor(t.name, [0], Array.from(t.values.slice(0, t.getValueSize()))));
       clips[name] = new T.AnimationClip(name, A.duration, tr2);
     };
+    // in the air the legs of the jump animation bent while the feet stayed put, so the feet stretched away from the legs: legs and feet stay as in Idle, the arms flail as before
+    if (clips.Jump && clips.Idle) { const lowJ = /^(Body|UpperLeg|LowerLeg|Foot)/, tj = clips.Idle.tracks.filter(t => lowJ.test(t.name)).map(t => t.clone()); for (const t of clips.Jump.tracks) if (!lowJ.test(t.name)) tj.push(t.clone()); clips.Jump = new T.AnimationClip('Jump', clips.Jump.duration, tj); }
     // One-handed gun handling. Carrying: the normal animation with the right hand closed around the grip.
     // Aiming: the right arm straight out in front with the gun tilted a little, gangster style.
     scene.updateMatrixWorld(true);
@@ -506,6 +508,18 @@ function ikLimb(a, b, c, tgt, pole) {
   ikAim(a, b, mid); ikAim(b, c, end);
 }
 const PEG = new T.Vector3(), POLE = new T.Vector3(), BIKEMX = { FootL: 'mixamorigLeftFoot', FootR: 'mixamorigRightFoot', WristL: 'mixamorigLeftHand', WristR: 'mixamorigRightHand' };
+
+// In this rig the foot bones hang from the root, not from the legs: when a leg is bent by a clip that was not made for the moment (tumbling, flying, falling) the foot stays behind and the lower leg and shoe stretch into long blades.
+// So in those poses the legs are held in the straight standing pose (learned once from a figure standing upright), which can never stretch.
+const LEGB = ['UpperLegL', 'LowerLegL', 'FootL', 'UpperLegR', 'LowerLegR', 'FootR'], LEGREST = {};
+export function shoesShow(n, on) {   // the shoe meshes are stretched into long blades by the rig whenever somebody is thrown or falls, so for those moments they are hidden
+  if (!n.shoes) { n.shoes = []; n.h.traverse(x => { if (x.isSkinnedMesh && x.visible && /_Feet/.test(x.name)) n.shoes.push(x); }); }
+  if (n.shoesOn === on) return; n.shoesOn = on; for (const m of n.shoes) m.visible = on;
+}
+export function footFollow(n, learn) {
+  for (const k of LEGB) { const b = n.h.getObjectByName(k); if (!b) continue;
+    if (learn) LEGREST[k] = { q: b.quaternion.clone(), p: b.position.clone() }; else if (LEGREST[k]) { b.quaternion.copy(LEGREST[k].q); b.position.copy(LEGREST[k].p); } }
+}
 export function bikePose(n, chop) {
   if (n.ik && n.ik !== 'no') { let o = n.ik[0]; while (o && o !== n.h) o = o.parent; if (!o) n.ik = null; }   // the body was rebuilt (new look): the cached leg bones are dead, find the new ones
   if (!n.ik) { const f = k => n.h.getObjectByName(k) || n.h.getObjectByName(MXALIAS[k] || BIKEMX[k]), L = ['UpperLegL', 'LowerLegL', 'FootL', 'UpperArmL', 'LowerArmL', 'WristL', 'UpperLegR', 'LowerLegR', 'FootR', 'UpperArmR', 'LowerArmR', 'WristR'].map(f); n.ik = L.every(Boolean) ? L : 'no'; }
@@ -547,6 +561,8 @@ export function animPlayer(dt) {
   else if (p.speed < 4.2) anim(p, 'Run', false, clamp(p.speed / 2.9, .8, 1.4));     // the jog clip is made for about 2.9 m/s
   else anim(p, 'Sprint', false, clamp(p.speed / 5, .8, 1.3));                        // the sprint clip is made for about 5 m/s
   p.mixer.update(dt);
+  { const odd = p.flung > 0 || p.air || p.doll; shoesShow(p, !odd); }
+  if (p.flung > 0 || p.air || p.doll) footFollow(p); else if (!LEGREST.UpperLegL && p.cur === 'Idle' && p.speed < .2) footFollow(p, true);
   if (p.doll) limp(p, dt); else if (p.limp) unlimp(p);
   // aiming up or down: the upper body (and with it the arms, the gun and the head) tips to follow the crosshair
   { const armedAim = armed && (G.aim || p.shootT > 0) && !p.swim && !(p.flung > 0), want = G.debug && G.debug.bend != null ? G.debug.bend : armedAim ? clamp(-(G.camPitch || 0) + .1, -.75, .5) : 0;
@@ -828,6 +844,7 @@ export function updatePeds(dt) {
     p.h.visible = !far;
     if (far) continue;
     p.gy = (p.gy || 0) + (kerbH(p.x, p.z) - (p.gy || 0)) * Math.min(1, dt * 9);   // up on the kerb, down on the road
+    shoesShow(p, !(p.doll || p.fy > 0));
     if (!p.doll) { p.h.position.set(p.x, p.fy > 0 ? p.fy : p.gy, p.z); p.h.rotation.y = p.yaw; p.h.rotation.x = p.fy > 0 ? p.spin : 0; }
     if (d2 < 75 * 75) {
       if (p.doll) anim(p, 'Idle'); else if (p.state === 'down') { anim(p, 'Death', true, 1.2); if (p.lieNow && p.acts.Death) { const a = p.acts.Death; a.time = a.getClip().duration; a.weight = 1; p.mixer.update(.3); p.lieNow = false; } } else if (stag) anim(p, 'Hit_Head', true, 1); else if (p.state === 'fight' && p.swing > 0) anim(p, 'Punch_Right', true, 1.5); else if (p.state === 'chat') anim(p, 'Talk'); else if (p.state === 'sit') anim(p, 'Sit'); else if (!moving) anim(p, 'Idle'); else if (sp > 3) anim(p, 'Run', false, clamp(sp / 2.9, .8, 1.5)); else anim(p, 'Walk', false, clamp(sp / 1.05, .85, 1.3));
