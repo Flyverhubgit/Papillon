@@ -1410,7 +1410,7 @@ function blobTex(fire) {
 const FIRE_FROM = new T.Color(), FIRE_MID = new T.Color(0xff6a12), FIRE_END = new T.Color(0x3a0c04), TMPC = new T.Color();
 const isFireColor = c => { const r = (c >> 16) & 255, b = c & 255; return r > 200 && b < 120; };   // orange and yellow are flames, anything else is smoke or dust
 export function puff(x, y, z, color, size, vy, life) {
-  if (puffs.length > 160) return;
+  if (puffs.length > 260) return;
   if (!SMOKE_T) { SMOKE_T = blobTex(false); FIRE_T = blobTex(true); }
   const fire = isFireColor(color);
   const m = new T.Sprite(new T.SpriteMaterial({ map: fire ? FIRE_T : SMOKE_T, color: fire ? 0xffffff : color, transparent: true, opacity: .9, depthWrite: false, blending: fire ? T.AdditiveBlending : T.NormalBlending, rotation: rnd() * 6.28, fog: true }));
@@ -1418,6 +1418,7 @@ export function puff(x, y, z, color, size, vy, life) {
   puffs.push({ m, t: life, life, vy, g: size * 2, fire, spin: (rnd() - .5) * (fire ? 1.2 : .6), c0: FIRE_FROM.getHex(), vx: (rnd() - .5) * .8, vz: (rnd() - .5) * .8 });
 }
 export function updatePuffs(dt) {
+  updateBooms(dt);
   for (let i = puffs.length - 1; i >= 0; i--) {
     const p = puffs[i]; p.t -= dt;
     if (p.t <= 0) { G.scene.remove(p.m); p.m.material.dispose(); puffs.splice(i, 1); continue; }
@@ -1427,6 +1428,35 @@ export function updatePuffs(dt) {
       TMPC.setHex(p.c0); if (a < .5) TMPC.lerp(FIRE_MID, a * 2); else TMPC.copy(FIRE_MID).lerp(FIRE_END, (a - .5) * 2); p.m.material.color.copy(TMPC);
     } else { p.m.scale.setScalar(p.g * (1 + a * 1.9)); p.m.material.opacity = Math.min(.85, k * 1.4) * .85; }
   }
+}
+
+/* ---------- a big explosion: flash, fireball, shockwave ring, flying burning bits, a rising smoke column, a light and a shake ---------- */
+const booms = []; let boomLight = null, ringGeo = null;
+G.bigBoom = (x, y, z, s) => bigBoom(x, y, z, s);
+export function bigBoom(x, y, z, s) {   // s: 1 for a car, bigger for helicopters and planes
+  s = s || 1; const lite = MOBILE, n = lite ? .6 : 1;
+  const gy = Math.max(.3, y || 0.3);
+  // 1. the flash: a white-hot ball that snaps out and fades
+  puff(x, gy + .8 * s, z, 0xfff2b0, 5.5 * s, .5, .22);
+  puff(x, gy + 1.2 * s, z, 0xffd24a, 4.5 * s, 1, .4);
+  // 2. the fireball: orange and yellow billows that boil outwards and up
+  for (let i = 0; i < Math.round(18 * n); i++) { const a = rnd() * 6.283, d = rr(0, 2.2) * s; puff(x + Math.cos(a) * d, gy + rr(.3, 2.8) * s, z + Math.sin(a) * d, i % 3 ? 0xff8a1f : 0xffd24a, rr(2.2, 4.4) * s, rr(2, 6), rr(.7, 1.5)); }
+  // 3. the smoke column: black, slow, tall
+  for (let i = 0; i < Math.round(12 * n); i++) puff(x + rr(-1.2, 1.2) * s, gy + rr(1, 3) * s, z + rr(-1.2, 1.2) * s, i % 2 ? 0x1c1c1c : 0x3a3a3a, rr(2.4, 4.2) * s, rr(3, 7), rr(3, 6));
+  // 4. burning bits thrown out: they fly, fall and leave little flames
+  if (G.debris) { G.debris(x, gy + 1, z, Math.round(22 * n), 0x2a2a2a, rr(-1, 1), rr(-1, 1), .18 * s); G.debris(x, gy + 1, z, Math.round(14 * n), 0xff8a1f, rr(-1, 1), rr(-1, 1), .1 * s); G.debris(x, gy + 1, z, Math.round(8 * n), 0xb8b8b8, rr(-1, 1), rr(-1, 1), .22 * s); }
+  for (let i = 0; i < Math.round(8 * n); i++) { const a = rnd() * 6.283, d = rr(3, 9) * s; puff(x + Math.cos(a) * d * .35, gy + rr(2, 6), z + Math.sin(a) * d * .35, 0xff9a2a, rr(.7, 1.3) * s, rr(-1, 3), rr(.8, 1.8)); }
+  // 5. the shockwave: a ring on the ground racing outwards
+  if (!ringGeo) ringGeo = new T.RingGeometry(.82, 1, 40);
+  const ring = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: .8, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(x, gy - .2 + .12, z); ring.scale.setScalar(.5); G.scene.add(ring); booms.push({ ring, t: .55, life: .55, R: 11 * s });
+  // 6. a flash of light on everything around, and the ground shakes by how far you are
+  if (!lite) { if (!boomLight) { boomLight = new T.PointLight(0xffaa44, 0, 60, 1.6); G.scene.add(boomLight); } boomLight.position.set(x, gy + 3, z); boomLight.intensity = 90 * s; boomLight.userData.t = .45; boomLight.userData.k = 90 * s; }
+  const pl = G.player, d = Math.hypot((pl.car ? pl.car.x : pl.x) - x, (pl.car ? pl.car.z : pl.z) - z); if (G.shake && d < 70 * s) G.shake(Math.min(1.1, .25 + (1 - d / (70 * s)) * .9 * s));
+}
+export function updateBooms(dt) {
+  for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t -= dt; if (b.t <= 0) { G.scene.remove(b.ring); b.ring.material.dispose(); booms.splice(i, 1); continue; } const a = 1 - b.t / b.life; b.ring.scale.setScalar(.5 + a * b.R); b.ring.material.opacity = (1 - a) * .8; }
+  if (boomLight && boomLight.userData.t > 0) { boomLight.userData.t -= dt; boomLight.intensity = Math.max(0, boomLight.userData.k * (boomLight.userData.t / .45)); if (boomLight.userData.t <= 0) boomLight.intensity = 0; }
 }
 const wreckMat = new T.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 1 });
 // an explosion at a spot (rocket): wrecks cars, flattens people, hurts you if you stand too close
@@ -1454,8 +1484,7 @@ function scorch(x, z, r) {
 }
 G.scorchDBG = () => scorches.map(m => [+m.position.x.toFixed(1), +m.position.y.toFixed(1), +m.position.z.toFixed(1), !!m.userData.w]);
 export function blast(x, z, r) { if (G.breakNear) G.breakNear(x, z, r * .8); scorch(x, z, r);
-  for (let i = 0; i < 16; i++) puff(x + rr(-r * .3, r * .3), .5 + rnd() * 1.8, z + rr(-r * .3, r * .3), i % 3 ? 0xff8a1f : 0xffd24a, rr(1.8, 3.6), rr(1.5, 4), rr(.7, 1.4));
-  for (let i = 0; i < 8; i++) puff(x + rr(-1, 1), 1.5 + rnd(), z + rr(-1, 1), 0x2a2a2a, rr(2, 3.6), rr(2, 4), rr(2.4, 4));
+  bigBoom(x, landHeight(x, z), z, Math.max(.8, r / 6));
   if (G.sfx) { G.sfx.crash(20); G.sfx.shot(); }
   for (const c of G.cars.slice()) { if (c.dead) continue; const d = Math.hypot(c.x - x, c.z - z);
     if (d < r * .75) explode(c);   // right next to it: it blows up
@@ -1472,8 +1501,7 @@ function explode(c) {
   if (c.ai) releaseAI(c); if (c.slot) { c.slot.car = null; c.slot = null; } c.reserved = null; c.driver = null;
   if (c.chase) { c.chase = null; const j = G.police.indexOf(c); if (j >= 0) G.police.splice(j, 1); }
   c.g.children.forEach(m => { if (m.isMesh) m.material = wreckMat; }); if (c.bar) c.bar.forEach(b => { b.visible = false; });
-  for (let i = 0; i < 14; i++) puff(c.x + rr(-1.5, 1.5), .6 + rnd() * 1.5, c.z + rr(-1.5, 1.5), i % 3 ? 0xff8a1f : 0xffd24a, rr(.8, 1.8), rr(1.5, 4), rr(.5, 1.1));
-  for (let i = 0; i < 8; i++) puff(c.x + rr(-1, 1), 1.5 + rnd(), c.z + rr(-1, 1), 0x2a2a2a, rr(1, 2), rr(2, 4), rr(1.5, 2.6));
+  bigBoom(c.x, landHeight(c.x, c.z), c.z, c.spec && c.spec.tank ? 1.5 : c.spec && c.spec.bike ? .7 : 1);
   if (G.sfx) { G.sfx.crash(20); G.sfx.shot(); }
   if (pl.car === c) G.hurt(400);
   else { const d = Math.hypot(pl.x - c.x, pl.z - c.z); if (d < 9 && !pl.ride && !G.inside) G.hurt(70 * (1 - d / 9)); }

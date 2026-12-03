@@ -236,7 +236,7 @@ function airDamage(dt) {
     if (p.ride !== hl) flyHeli(hl, 0, 0, 0, dt, false);   // nobody aboard: it still falls
     const floor = heliFloor(hl.x, hl.z);
     if (hl.y <= floor + .05) {   // it hits the ground (or a roof, or the sea) and blows up
-      const hard = hl.vy < -13, aboard = p.ride === hl; hl.y = floor; blast(hl.x, hl.z, 6);
+      const hard = hl.vy < -13, aboard = p.ride === hl; hl.y = floor; blast(hl.x, hl.z, 8.5);
       if (aboard) { p.ride = null; p.x = hl.x; p.z = hl.z; p.px = p.x; p.pz = p.z; p.y = floor; p.vy = 0; p.speed = 0; (hl.copShot > G.time - 20 ? G.copHurt : G.hurt)(hard ? 200 : 60); }   // shot down by the police helicopter: that crash is theirs
       hl.g.visible = false; hl.vx = hl.vy = hl.vz = 0; G.helis.splice(i, 1); downed.push({ hl, t: 75 });
     }
