@@ -74,6 +74,7 @@ function syncCar(c, e) {
   const t = e.body.translation(), r = e.body.rotation(), v = e.body.linvel();
   tmpQ.set(r.x, r.y, r.z, r.w); tmpV.set(1, 0, 0).applyQuaternion(tmpQ); c.x = t.x; c.z = t.z; if (Math.abs(tmpV.y) < .97) c.h = Math.atan2(-tmpV.z, tmpV.x); c.vx = v.x; c.vz = v.z; c.v = Math.hypot(v.x, v.z);
   c.g.quaternion.copy(tmpQ); tmpV.set(0, -e.rideY, 0).applyQuaternion(tmpQ); c.g.position.set(t.x + tmpV.x, t.y + tmpV.y, t.z + tmpV.z); c.up = -tmpV.y / e.rideY; c.py = t.y - e.rideY; mark(c, e);
+  if (c.kick && !c.spec.bike && G.kickCar) G.kickCar(c, 1 / 60);
   if (c.spec.bike && e.vc) { c.g.rotation.order = 'YXZ'; c.lean = (c.lean || 0) + ((G.time - e.driven < .2 ? c.leanT || 0 : 0) - (c.lean || 0)) * .14; c.g.rotation.x = c.lean; }
 }
 // someone at the wheel (the player, a police driver): thr -1..1, steer -1..1, handbrake. Returns how hard the car has just hit something,

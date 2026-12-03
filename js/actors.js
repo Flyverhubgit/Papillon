@@ -641,19 +641,33 @@ export function knockPed(p, vx, vz) {
 // a lighter hit: the person reels for a moment, then runs away. Returns false when they cannot be hit
 // A body that has been knocked flying goes limp: arms, legs, head and back flop about as it tumbles, and sprawl where it comes to rest.
 // who.dw (from the physics) says how hard it is being thrown about. Called after the figure's animation has been advanced.
-const LIMBS = [['UpperArmL', 1.25, 1.1], ['UpperArmR', 1.25, 1.1], ['LowerArmL', .2, 1.0], ['LowerArmR', .2, 1.0], ['UpperLegL', .9, .5], ['UpperLegR', .9, .5], ['LowerLegL', 1.0, .15], ['LowerLegR', 1.0, .15], ['Head', .5, .5], ['Neck', .3, .3], ['Chest', .35, .3], ['Abdomen', .3, .25]];
-const limpQ = new T.Quaternion(), limpE = new T.Euler();
+// Each limb is a real pendulum now: gravity and the body's own acceleration (a launch, a landing, a hit) pull it, the joint has limits and friction, so arms and legs whip on impact, hang under their own weight and settle where the body comes to rest.
+//            bone, bend-x min, max, side-z min, max, stiffness, weight
+const LIMBS = [['UpperArmL', -1.6, 1.6, -1.3, 1.3, 0, 1], ['UpperArmR', -1.6, 1.6, -1.3, 1.3, 0, 1], ['LowerArmL', -1.9, 0, -.2, .2, 0, 1], ['LowerArmR', -1.9, 0, -.2, .2, 0, 1], ['UpperLegL', -1.2, 1.0, -.5, .5, 0, 1], ['UpperLegR', -1.2, 1.0, -.5, .5, 0, 1], ['LowerLegL', 0, 1.9, -.1, .1, 0, 1], ['LowerLegR', 0, 1.9, -.1, .1, 0, 1], ['Head', -.6, .6, -.5, .5, 4, .2], ['Neck', -.4, .4, -.3, .3, 6, .12], ['Chest', -.35, .35, -.3, .3, 8, .1], ['Abdomen', -.3, .3, -.25, .25, 8, .1]];
+const limpQ = new T.Quaternion(), limpE = new T.Euler(), lqF = new T.Quaternion(), lqP = new T.Quaternion(), lqC = new T.Quaternion(), lqB = new T.Quaternion(), lvP = new T.Vector3(), lvF = new T.Vector3(), lvD = new T.Vector3(), lvT = new T.Vector3();
 function limp(who, dt) {
-  if (!who.limp) who.limp = LIMBS.map(([n, ax, az], i) => ({ b: who.h.getObjectByName(n) || who.h.getObjectByName(MXALIAS[n]), ax, az, ph: rnd() * 6.28, ph2: rnd() * 6.28, f: rr(.8, 1.4), s1: rr(-1, 1), s2: rr(-1, 1), base: new T.Quaternion(), last: new T.Quaternion(), has: false, lower: n.startsWith('Lower') })).filter(q => q.b);
-  const w = Math.min(1, (who.dw || 0) / 5); who.limpT = (who.limpT || 0) + dt * (2 + (who.dw || 0) * 1.6); who.limpK = (who.limpK === undefined ? 0 : who.limpK) + (1 - (who.limpK || 0)) * Math.min(1, dt * 8);
+  if (!who.limp) who.limp = LIMBS.map(([n, x0, x1, z0, z1, k0, w]) => { const b = who.h.getObjectByName(n) || who.h.getObjectByName(MXALIAS[n]); if (!b) return null; const ch = b.children.find(c => c.isBone);
+    return { b, x0, x1, z0, z1, k0, w, rd: ch ? ch.position.clone().normalize() : new T.Vector3(0, 1, 0), a: [0, 0], v: [0, 0], base: new T.Quaternion(), last: new T.Quaternion(), has: false }; }).filter(Boolean);
+  dt = Math.min(dt, .05); who.limpK = (who.limpK === undefined ? 0 : who.limpK) + (1 - (who.limpK || 0)) * Math.min(1, dt * 8);
+  // the pull on a limb: gravity, minus however the body itself is being accelerated, in the figure's own frame
+  who.h.getWorldPosition(lvP); const nowP = who.limpP || (who.limpP = new T.Vector3().copy(lvP)), vel = who.limpV || (who.limpV = new T.Vector3()), acc = who.limpA || (who.limpA = new T.Vector3());
+  if (dt > 1e-4) { lvF.copy(lvP).sub(nowP).divideScalar(dt); lvD.copy(lvF).sub(vel).divideScalar(dt); if (lvD.length() > 90) lvD.setLength(90); acc.lerp(lvD, .45); vel.copy(lvF); nowP.copy(lvP); }
+  lvF.set(0, -9.8, 0).sub(acc); const g = Math.min(2.4, lvF.length() / 9.8); who.h.getWorldQuaternion(lqF); lqF.invert(); lvF.applyQuaternion(lqF).normalize();
   for (const q of who.limp) {
     if (!q.has || !q.b.quaternion.equals(q.last)) { q.base.copy(q.b.quaternion); q.has = true; }   // the animation wrote this bone afresh (it only does so when the value changes)
-    let x = (Math.sin(who.limpT * q.f + q.ph) * w + q.s1 * .55 * (1 - w)) * q.ax, z = (Math.sin(who.limpT * q.f * .8 + q.ph2) * w + q.s2 * .55 * (1 - w)) * q.az;
-    if (q.lower) x = Math.abs(x) * (q.b.name.includes('Leg') ? 1 : -1);   // knees and elbows only bend the one way
-    limpQ.setFromEuler(limpE.set(x * who.limpK, 0, z * who.limpK)); q.b.quaternion.copy(q.base).multiply(limpQ); q.last.copy(q.b.quaternion);
+    q.b.parent.getWorldQuaternion(lqP); lqP.premultiply(lqF);                        // the parent's turn, as seen from the figure
+    lqC.copy(lqP).multiply(q.b.quaternion); lvD.copy(q.rd).applyQuaternion(lqC);   // where the limb points now
+    lvT.copy(lvD).cross(lvF);                                                         // the pull that swings it towards "down"
+    lqB.copy(lqP).multiply(q.base).invert(); lvT.applyQuaternion(lqB);               // ... as a turn about the joint's own axes
+    const f = 14 * q.w * g;
+    q.v[0] += (lvT.x * f - 3.2 * q.v[0] - q.k0 * q.a[0] * 3) * dt; q.v[1] += (lvT.z * f - 3.2 * q.v[1] - q.k0 * q.a[1] * 3) * dt;
+    q.a[0] += q.v[0] * dt; q.a[1] += q.v[1] * dt;
+    if (q.a[0] < q.x0) { q.a[0] = q.x0; q.v[0] *= -.25; } else if (q.a[0] > q.x1) { q.a[0] = q.x1; q.v[0] *= -.25; }   // the joint stops
+    if (q.a[1] < q.z0) { q.a[1] = q.z0; q.v[1] *= -.25; } else if (q.a[1] > q.z1) { q.a[1] = q.z1; q.v[1] *= -.25; }
+    limpQ.setFromEuler(limpE.set(q.a[0] * who.limpK, 0, q.a[1] * who.limpK)); q.b.quaternion.copy(q.base).multiply(limpQ); q.last.copy(q.b.quaternion);
   }
 }
-function unlimp(who) { if (who.limp) for (const q of who.limp) { if (q.has) q.b.quaternion.copy(q.base); q.has = false; } who.limpK = 0; who.limp = null; }
+function unlimp(who) { if (who.limp) for (const q of who.limp) { if (q.has) q.b.quaternion.copy(q.base); q.has = false; } who.limpK = 0; who.limp = null; who.limpP = who.limpV = who.limpA = null; }
 // Not everybody runs. About four in ten stand their ground: hit them, or get in their way for long enough, and they fight you.
 const SHOUT = ['"You asked for it!"', '"Right, that does it!"', '"Come here, you!"', '"Big mistake!"'];
 export function startFight(p, secs, quiet) {
@@ -1066,11 +1080,25 @@ function crashFx(c, lx, lz, n, hard) {
   }
   if (n >= 3) puff(wx, gy + .7, wz, 0x8a8a8a, rr(.5, .9), rr(.5, 1.2), rr(.6, 1));   // a puff of dust and steam from the bonnet
 }
+
+// A hit shakes the whole car on its springs: a head-on knock dips the nose then rocks it back, a side hit rolls it away and back, a few times, dying out.
+export function bodyKick(c, lx, lz, n) {
+  const k = c.kick || (c.kick = { p: 0, r: 0, pv: 0, rv: 0 }), big = (c.spec.top > 2 ? .7 : 1) * Math.min(5, n);
+  k.pv += -Math.sign(lx || 0) * Math.abs(lx || 0) / (c.spec.L / 2 || 2) * .6 * big;   // nose down for a front hit, nose up for a rear hit
+  k.rv += -Math.sign(lz || 0) * Math.abs(lz || 0) / (c.spec.W / 2 || 1) * .55 * big;
+}
+G.kickCar = (c, dt) => {
+  const k = c.kick, s = c.sag; if (s) { c.g.rotateZ(s.p); c.g.rotateX(s.r); } if (!k) return; k.pv += (-150 * k.p - 8 * k.pv) * dt; k.rv += (-150 * k.r - 8 * k.rv) * dt; k.p += k.pv * dt; k.r += k.rv * dt;
+  if (Math.abs(k.p) + Math.abs(k.r) + Math.abs(k.pv) + Math.abs(k.rv) < .002) { c.kick = null; return; }
+  c.g.rotateZ(k.p); c.g.rotateX(k.r);
+};
 export function dentCar(c, dx, dz, n) {
   if (!c || c.dead || c.spec.tank) return; c.dents = c.dents || 0; if (c.dents >= 10) return; const sp = c.spec, l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   let lx = dx * Math.cos(c.h) - dz * Math.sin(c.h), lz = dx * Math.sin(c.h) + dz * Math.cos(c.h); const k = 1 / Math.max(Math.abs(lx) / (sp.L / 2), Math.abs(lz) / (sp.W / 2), .001); lx *= k; lz *= k;
   crumple(c, lx, lz, .1 + n * .07);   // the body itself is pushed in where it was struck
   crashFx(c, lx, lz, n, n >= 3);
+  bodyKick(c, lx, lz, n);
+  breakParts(c, lx, lz, n);
   n = Math.ceil(n / 2);                // and a few scraped, torn patches on top
   for (let i = 0; i < n && c.dents < 10; i++, c.dents++) {
     const end = Math.abs(lx) > sp.L / 2 - .05, m = new T.Mesh(dentGeo, dentMats[(c.dents + i) % 3]), sx = Math.sign(lx), sz = Math.sign(lz), tall = sp.top > 2, taper = x => 1 - (tall ? .05 : .13) * Math.pow(Math.min(1, Math.abs(x) / (sp.L / 2)), 3);
@@ -1083,6 +1111,87 @@ export function dentCar(c, dx, dz, n) {
     }
     m.renderOrder = 1;
     m.userData.dent = true; c.g.add(m);
+  }
+}
+
+// ---- loose and broken car parts ----
+// The body is one piece, so panels are separate hinged pieces: a bonnet that pops up, a door that swings open, a bumper hanging by one end. They flap with the speed and on a harder knock they come off and tumble along the road. Wheels can burst (the car sinks on that corner) or come off and roll away.
+const looseBits = [];
+const crackMat = new T.MeshStandardMaterial({ color: 0xd4e6ec, transparent: true, opacity: .82, roughness: .3, depthWrite: false });
+const partMats = {}, partMat = hex => partMats[hex] || (partMats[hex] = new T.MeshStandardMaterial({ color: hex, roughness: .35, metalness: .5 }));
+const darkPart = new T.MeshStandardMaterial({ color: 0x1c1c1c, roughness: .6, metalness: .3 });
+function addPart(c, kind, side) {
+  c.parts = c.parts || []; if (c.parts.length >= 4 || c.parts.some(p => p.kind === kind && p.side === side)) return null;
+  const sp = c.spec, L = sp.L, W = sp.W, hy = (sp.lightY || .7) + .28, paint = partMat(c.paintHex || 0x888888), g = new T.Group(); let m, base;
+  if (kind === 'bonnet') { m = new T.Mesh(B(L * .3, .06, W * .82), paint); m.position.x = L * .15; g.position.set(L * .5 - L * .38, hy, 0); base = [0, 0, .55]; }
+  else if (kind === 'door') { m = new T.Mesh(B(L * .24, .6, .05), paint); m.position.x = -L * .12; g.position.set(L * .12, hy - .32, side * (W / 2)); base = [0, side * .9, 0]; }
+  else if (kind === 'bumper') { m = new T.Mesh(B(.2, .22, W * .84), darkPart); m.position.z = -W * .42; g.position.set(side * L / 2, .5, W * .42); base = [0, -side * .6, 0]; }
+  else { m = new T.Mesh(B(.1, .12, .2), darkPart); g.position.set(L * .12, hy + .1, side * (W / 2 + .08)); base = [0, 0, 0]; }   // a wing mirror
+  m.castShadow = true; g.add(m); c.g.add(g); const p = { kind, side, g, m, base, ph: rnd() * 6 }; c.parts.push(p); return p;
+}
+function partsTick(c, dt) {
+  const f = clamp(Math.abs(c.v || 0) / 18, 0, 1), t = G.time * 13;
+  for (const p of c.parts) {
+    const k = p.kind, r = p.g.rotation, b = p.base, w = Math.sin(t + p.ph);
+    if (k === 'bonnet') r.set(0, 0, b[2] + f * .5 + w * .22 * f);
+    else if (k === 'door') r.set(0, b[1] + w * .3 * f * p.side - p.side * f * .25, 0);
+    else if (k === 'bumper') r.set(w * .06 * f, b[1] + w * .25 * f, -.2 - w * .12 * f);
+  }
+}
+function detachPart(c, p, boost) {
+  const m = p.g; c.g.updateMatrixWorld(true); const wp = new T.Vector3(), wq = new T.Quaternion(); m.getWorldPosition(wp); m.getWorldQuaternion(wq);
+  c.g.remove(m); G.scene.add(m); m.position.copy(wp); m.quaternion.copy(wq); const i = c.parts.indexOf(p); if (i >= 0) c.parts.splice(i, 1);
+  looseBits.push({ m, kind: p.kind, vx: (c.vx || 0) * .8 + rr(-4, 4) * boost, vy: rr(3, 7) * boost, vz: (c.vz || 0) * .8 + rr(-4, 4) * boost, sx: rr(-7, 7), sy: rr(-7, 7), sz: rr(-7, 7), t: 60, h: .08, rest: false });
+  while (looseBits.length > 36) { const o = looseBits.shift(); G.scene.remove(o.m); }
+}
+function ensureWD(c) {
+  if (c.wD) return; const ge = GEO[c.type], geo = ge.wgeo || wheelGeo(ge.wr);
+  c.wD = ge.wpos.map(q => { const w = new T.Mesh(geo, restMat); w.castShadow = true; w.rotation.order = 'YXZ'; w.position.set(q[0], q[1], q[2]); w.home = q; c.g.add(w); return w; });
+}
+function loseWheel(c, i, fall) {
+  const ge = GEO[c.type]; if (!ge || !ge.wpos || !ge.wpos[i]) return; c.lostW = c.lostW || {}; c.flat = c.flat || {}; if (c.lostW[i]) return; ensureWD(c);
+  const w = c.wD[i], q = ge.wpos[i];
+  if (!fall && !c.flat[i]) { c.flat[i] = true; puff(c.x, .4, c.z, 0xcfcfcf, .5, 1, .7); return; }
+  c.lostW[i] = true; c.g.updateMatrixWorld(true); const wp = new T.Vector3(); w.getWorldPosition(wp); const m = new T.Mesh(w.geometry, restMat); m.castShadow = true; m.rotation.order = 'YXZ'; m.position.copy(wp); G.scene.add(m);
+  const sp = Math.hypot(c.vx || 0, c.vz || 0), ang = Math.atan2(-(c.vz || 0), c.vx || 1), ch = Math.cos(c.h), sh = Math.sin(c.h), side = q[2] > 0 ? -1 : 1;
+  m.rotation.y = sp > 1 ? ang : c.h;
+  looseBits.push({ m, kind: 'wheel', wr: ge.wr, vx: (c.vx || 0) * .9 + sh * side * 2, vy: 2.5, vz: (c.vz || 0) * .9 + ch * side * 2, sx: 0, sy: 0, sz: 0, t: 60, h: ge.wr, rest: false });
+  c.sag = c.sag || { p: 0, r: 0 }; c.sag.p += -Math.sign(q[0]) * .045; c.sag.r += Math.sign(q[2]) * .06;
+  puff(wp.x, wp.y, wp.z, 0x8a8a8a, .6, 1.2, .8); if (G.debris) G.debris(wp.x, wp.y, wp.z, 4, 0x1c1c1c, 0, 0, .1);
+}
+// any piece that flies off something (a rotor blade, a wing, a chunk of fuselage) can join the same tumbling pieces
+export function spawnBit(m, vx, vy, vz, spin, life, o) {
+  G.scene.add(m); looseBits.push(Object.assign({ m, kind: 'chunk', vx, vy, vz, sx: rr(-spin, spin), sy: rr(-spin, spin), sz: rr(-spin, spin), t: life, h: .12, rest: false }, o || {}));
+  while (looseBits.length > 44) { const x = looseBits.shift(); G.scene.remove(x.m); }
+}
+function updateLoose(dt) {
+  for (let i = looseBits.length - 1; i >= 0; i--) {
+    const b = looseBits[i], m = b.m; b.t -= dt; if (b.t <= 0) { G.scene.remove(m); looseBits.splice(i, 1); continue; }
+    if (b.smoke && b.t > b.smoke && rnd() < dt * 7) puff(m.position.x + rr(-.4, .4), m.position.y + .5, m.position.z + rr(-.4, .4), rnd() < .25 && b.t > 40 ? 0xff8a1f : 0x2a2a2a, rr(.4, .8), rr(1.2, 2.4), rr(1.2, 2.2));
+    if (b.rest) continue;
+    b.vy -= 22 * dt; m.position.x += b.vx * dt; m.position.y += b.vy * dt; m.position.z += b.vz * dt; const gy = landHeight(m.position.x, m.position.z) + b.h;
+    if (b.kind === 'wheel') {
+      const sp = Math.hypot(b.vx, b.vz); if (sp > .2 && !b.fall) { m.rotation.y = Math.atan2(-b.vz, b.vx); m.rotation.z -= sp * dt / b.wr; }
+      if (m.position.y <= gy) { m.position.y = gy; if (b.vy < -2) b.vy = -b.vy * .35; else b.vy = 0; const k = Math.max(0, 1 - .5 * dt); b.vx *= k; b.vz *= k; if (sp < 1.4) b.fall = true; }
+      if (b.fall) { b.vx *= .9; b.vz *= .9; m.rotation.x += (Math.PI / 2 - m.rotation.x) * Math.min(1, dt * 5); b.h += (.12 - b.h) * Math.min(1, dt * 5); if (Math.abs(m.rotation.x - Math.PI / 2) < .03 && sp < .2) b.rest = true; }
+    } else {
+      m.rotation.x += b.sx * dt; m.rotation.y += b.sy * dt; m.rotation.z += b.sz * dt;
+      if (m.position.y <= gy) { m.position.y = gy; if (b.vy < -2.5) { b.vy = -b.vy * .3; b.vx *= .65; b.vz *= .65; b.sx *= .5; b.sy *= .5; b.sz *= .5; if (G.sfx && G.sfx.crash && Math.hypot(m.position.x - G.player.x, m.position.z - G.player.z) < 40) G.sfx.crash(2); } else { b.vy = 0; b.vx *= .8; b.vz *= .8; b.sx *= .7; b.sy *= .7; b.sz *= .7; if (Math.abs(b.vx) + Math.abs(b.vz) < .2) b.rest = true; } }
+    }
+  }
+}
+function breakParts(c, lx, lz, n) {
+  const sp = c.spec; if (!sp || sp.bike || sp.tank || (c.partCd || 0) > G.time) return; c.partCd = G.time + .35; const front = lx > sp.L * .3, rear = lx < -sp.L * .3, side = lz >= 0 ? 1 : -1, r = rnd(), hard = n >= 3, tall = sp.top > 2.2;
+  if (c.glassM && !c.cracked && (front || hard) && r < .3 + n * .12) { c.glassM.material = crackMat; c.cracked = true; if (G.debris) G.debris(c.x, 1.2, c.z, 6, 0xbfe3ee, 0, 0, .05); }
+  if (n < 2) return;
+  if (c.parts && c.parts.length && hard && rnd() < .45) { detachPart(c, c.parts[0], 1); return; }   // a second hard knock tears a loose piece off
+  if (front && !tall && r < .5) addPart(c, 'bonnet', 0);
+  else if (!front && !rear && !tall && r < .55) addPart(c, 'door', side);
+  else if ((front || rear) && r < .8) addPart(c, 'bumper', front ? 1 : -1);
+  if (!front && !rear && r > .5) { const p = addPart(c, 'mirror', side); if (p) detachPart(c, p, 1); }
+  if (hard && rnd() < .5 && GEO[c.type] && GEO[c.type].wpos) {   // the wheel nearest the hit
+    const wp = GEO[c.type].wpos; let bi = 0, bd = 1e9; wp.forEach((q, i) => { const d = (q[0] - lx) ** 2 + (q[2] - lz) ** 2; if (d < bd && !(c.lostW && c.lostW[i])) { bd = d; bi = i; } });
+    loseWheel(c, bi, n >= 4 || (c.flat && c.flat[bi]));
   }
 }
 G.dentCar = dentCar;
@@ -1119,6 +1228,7 @@ export function groundCar(c) {
   const tall = c.spec.top > 2 ? 1.5 : 1, rollT = clamp(-dh / dt * fwd * .0022 * tall, -.075 * tall, .075 * tall), dipT = clamp((fwd - c.lv) / dt * .0032 * tall, -.045, .04);
   c.roll += (rollT - c.roll) * .12; c.dip += (dipT - c.dip) * .1; c.lh = c.h; c.lv = fwd;
   c.g.rotation.x = c.roll; c.g.rotation.z = slope + c.dip;
+  if (c.kick || c.sag) G.kickCar(c, .016);
 }
 const GEO = {};
 const paintMats = {}, restMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5 }), lightMat = new T.MeshBasicMaterial({ vertexColors: true });
@@ -1218,9 +1328,9 @@ export function newCar(type, hex) {
   const vs = ge.psx ? Object.keys(PX[type].tex) : null, pv = vs ? vs[Math.floor(Math.random() * vs.length)] : null;
   const a = new T.Mesh(ge.paint, ge.psx ? psxMat(type, pv) : paintMat(col)), b =new T.Mesh(ge.rest, restMat), c = new T.Mesh(ge.lights, lightMat);
   a.castShadow = b.castShadow = true; a.receiveShadow = true; g.add(a, b, c);
-  if (ge.glass) { const w = new T.Mesh(ge.glass, glassMat); w.renderOrder = 1; g.add(w); }
+  let glassM = null; if (ge.glass) { const w = new T.Mesh(ge.glass, glassMat); w.renderOrder = 1; g.add(w); glassM = w; }
   let wS = null, brk = null; if (ge.wheels) { wS = new T.Mesh(ge.wheels, restMat); wS.castShadow = true; g.add(wS); brk = new T.Mesh(ge.brake, lightMat); brk.visible = false; g.add(brk); }
-  const car = { type, spec: SPECS[type], g, x: 0, z: 0, h: 0, vx: 0, vz: 0, ai: null, driver: null, slot: null, reserved: null, police: type === 'police' || type === 'army', used: false, startT: 0, bump: 0, v: 0, hp: 100, dead: false, burnT: 0, smokeT: 0, paintHex: col };
+  const car = { type, spec: SPECS[type], g, x: 0, z: 0, h: 0, vx: 0, vz: 0, ai: null, driver: null, slot: null, reserved: null, police: type === 'police' || type === 'army', used: false, startT: 0, bump: 0, v: 0, hp: 100, dead: false, burnT: 0, smokeT: 0, paintHex: col, glassM };
   if (type === 'police') {
     car.bar = [new T.Mesh(B(.26, .11, .5), new T.MeshBasicMaterial({ color: 0x2050ff })), new T.Mesh(B(.26, .11, .5), new T.MeshBasicMaterial({ color: 0xff2030 }))];
     car.bar[0].position.set(-.1, 1.36, .3); car.bar[1].position.set(-.1, 1.36, -.3); g.add(car.bar[0], car.bar[1]);
@@ -1512,11 +1622,13 @@ export function blast(x, z, r) { if (G.breakNear) G.breakNear(x, z, r * .8); sco
   panicPeds(x, z, 55);
 }
 function explode(c) {
-  const pl = G.player; dropRider(c); c.dead = true; c.burnT = 0; c.hp = 0; c.vx = c.vz = 0; c.v = 0; c.goneT = 50; G.wrecks = (G.wrecks || 0) + 1;
+  const pl = G.player; dropRider(c); c.dead = true; c.burnT = 0; c.hp = 0; c.vx = c.vz = 0; c.v = 0; c.goneT = 240; G.wrecks = (G.wrecks || 0) + 1;
   if (G.physKick) G.physKick(c, rr(-2, 2), rr(5, 8), rr(-2, 2), 6);   // the blast throws the wreck into the air
   if (c.ai) releaseAI(c); if (c.slot) { c.slot.car = null; c.slot = null; } c.reserved = null; c.driver = null;
   if (c.chase) { c.chase = null; const j = G.police.indexOf(c); if (j >= 0) G.police.splice(j, 1); }
   c.g.children.forEach(m => { if (m.isMesh) m.material = wreckMat; }); if (c.bar) c.bar.forEach(b => { b.visible = false; });
+  if (c.parts) for (const p of c.parts.slice()) { p.m.material = wreckMat; detachPart(c, p, 1.6); }
+  if (!c.spec.bike && !c.spec.tank && c.spec.top < 2.2) { const p = addPart(c, 'bonnet', 0); if (p) { p.m.material = wreckMat; detachPart(c, p, 2); } }   // the blast throws the bonnet off
   bigBoom(c.x, landHeight(c.x, c.z), c.z, c.spec && c.spec.tank ? 1.5 : c.spec && c.spec.bike ? .7 : 1);
   if (G.sfx) { G.sfx.crash(20); G.sfx.shot(); }
   if (pl.car === c) G.hurt(400);
@@ -1562,7 +1674,8 @@ export function streamWorld(dt) {
   }
 }
 function damageTick(c, dt) {
-  if (c.dead) { c.goneT -= dt; if (c.goneT <= 0 && Math.hypot(c.x - G.player.x, c.z - G.player.z) > 40) { removeCar(c); spawnTraffic(); } else if (rnd() < dt * 2) puff(c.x + rr(-.8, .8), 1.2, c.z + rr(-.8, .8), 0x2a2a2a, rr(.4, .8), rr(1, 2), rr(1.2, 2)); return; }
+  if (c.parts && c.parts.length) partsTick(c, dt);
+  if (c.dead) { c.goneT -= dt; if (c.goneT <= 0 && Math.hypot(c.x - G.player.x, c.z - G.player.z) > 40) { removeCar(c); spawnTraffic(); } else { if (rnd() < dt * (c.goneT > 200 ? 6 : 2.5)) puff(c.x + rr(-.8, .8), 1.2, c.z + rr(-.8, .8), 0x2a2a2a, rr(.4, .9), rr(1, 2.4), rr(1.4, 2.4)); if (c.goneT > 205 && rnd() < dt * 8) puff(c.x + rr(-.7, .7), .9 + rnd() * .4, c.z + rr(-.7, .7), rnd() < .6 ? 0xff8a1f : 0xffd24a, rr(.25, .5), rr(1.5, 3), rr(.4, .7)); } return; }
   if (c.hp <= 0 && c.burnT <= 0) { c.burnT = 6.5; if (G.player.car === c && G.say) G.say('The car is on fire. Get out!', 3); }
   if (c.burnT > 0) { c.burnT -= dt; if (rnd() < dt * 14) puff(c.x + Math.cos(c.h) * 1.4 + rr(-.4, .4), 1 + rnd() * .4, c.z - Math.sin(c.h) * 1.4 + rr(-.4, .4), rnd() < .6 ? 0xff8a1f : 0xffd24a, rr(.3, .6), rr(1.5, 3), rr(.4, .8)); if (c.burnT <= 0) explode(c); }
   else if (c.hp < 40) { c.smokeT -= dt; if (c.smokeT <= 0) { c.smokeT = .12 + c.hp * .012; puff(c.x + Math.cos(c.h) * 1.5, 1.05, c.z - Math.sin(c.h) * 1.5, c.hp < 18 ? 0x2a2a2a : 0x9a9a9a, rr(.25, .45), rr(1.2, 2.2), rr(.8, 1.4)); } }
@@ -1670,19 +1783,20 @@ let headLamp = null;
 function carLooks(dt) {
   const pl = G.player, night = G.night || 0, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z, NEAR = MOBILE ? 0 : 65; beamMat.opacity = .5 * night;
   for (const c of G.cars) {
-    if (!c.wS) continue; const d = Math.hypot(c.x - px, c.z - pz), near = d < NEAR && !c.dead, fwd = c.vx !== undefined && !c.ai ? c.vx * Math.cos(c.h) - c.vz * Math.sin(c.h) : c.v;
+    if (!c.wS) continue; const d = Math.hypot(c.x - px, c.z - pz), near = (d < NEAR || c.lostW || c.flat) && !c.dead, fwd = c.vx !== undefined && !c.ai ? c.vx * Math.cos(c.h) - c.vz * Math.sin(c.h) : c.v;
     // brake lights: the car is slowing, or standing with a driver in it
     const acc = (fwd - (c.lfwd === undefined ? fwd : c.lfwd)) / Math.max(dt, .001); c.lfwd = fwd; c.brkT = acc < -2.5 || (c.ai && c.v < .3) || (c === pl.car && (G.debug.keys.KeyS || G.debug.keys.Space) && Math.abs(fwd) > .5) ? .25 : (c.brkT || 0) - dt; c.brk.visible = c.brkT > 0 && !c.dead && d < 160;
     // headlights after dark, on cars with somebody in them
     const lit = night > .25 && !c.dead && d < 110 && (!!c.ai || c === pl.car || !!c.chase);
     if (lit && !c.beam) { c.beam = new T.Mesh(beamGeo, beamMat); c.beam.position.set(c.spec.L / 2 - .1, .07, 0); c.beam.renderOrder = 2; c.g.add(c.beam); } if (c.beam) c.beam.visible = lit;
     if (!near) { if (c.wD) for (const w of c.wD) w.visible = false; c.wS.visible = true; continue; }
-    if (!c.wD) { const ge = GEO[c.type], geo = ge.wgeo || wheelGeo(ge.wr); c.wD = ge.wpos.map(q => { const w = new T.Mesh(geo, restMat); w.castShadow = true; w.rotation.order = 'YXZ'; w.position.set(q[0], q[1], q[2]); w.home = q; c.g.add(w); return w; }); }
+    ensureWD(c);
     c.wS.visible = false; c.spin -= fwd * dt / GEO[c.type].wr;
     // steering: the real wheel angle on a physics car, the way it is turning on the others
     let st = 0; if (c.phys && c.phys.vc) st = c.phys.steer || 0; else { let dh = c.h - (c.lh2 === undefined ? c.h : c.lh2); while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; st = clamp(dh / Math.max(dt, .001) * 2.6 / Math.max(Math.abs(fwd), 2.5), -.55, .55) * (fwd < 0 ? -1 : 1); } c.lh2 = c.h; c.stV = (c.stV || 0) + (st - (c.stV || 0)) * Math.min(1, dt * 10);
-    for (let i = 0; i < c.wD.length; i++) { const w = c.wD[i]; w.visible = true; w.rotation.set(0, w.home[0] > 0 ? c.stV : 0, c.spin);
-      if (c.phys && c.phys.vc && i < 4) { const k = [0, 1, 2, 3][i], len = c.phys.vc.wheelSuspensionLength(k); w.position.y = w.home[1] + (len === null || len === undefined ? 0 : clamp(.18 - len, -.12, .12)); } else w.position.y = w.home[1]; }
+    for (let i = 0; i < c.wD.length; i++) { const w = c.wD[i]; if (c.lostW && c.lostW[i]) { w.visible = false; continue; } w.visible = true; w.rotation.set(0, w.home[0] > 0 ? c.stV : 0, c.spin);
+      if (c.phys && c.phys.vc && i < 4) { const k = [0, 1, 2, 3][i], len = c.phys.vc.wheelSuspensionLength(k); w.position.y = w.home[1] + (len === null || len === undefined ? 0 : clamp(.18 - len, -.12, .12)); } else w.position.y = w.home[1];
+      if (c.flat && c.flat[i]) { w.position.y -= .09; w.rotation.x = w.home[2] > 0 ? .14 : -.14; } }
   }
   // one real lamp for your own car, so the road ahead is lit
   if (!MOBILE) { if (!headLamp) { headLamp = new T.SpotLight(0xfff0d2, 0, 55, .55, .6, 1.1); G.scene.add(headLamp); G.scene.add(headLamp.target); }
@@ -1692,6 +1806,7 @@ export function updateCars(dt) {
   carLooks(dt); if (carEnv) carEnvLevel();
   const pl = G.player;
   for (const c of G.cars.slice()) damageTick(c, dt);
+  updateLoose(dt);
   const CARFAR = ((G.Q && G.Q.car) || 320) ** 2, cx0 = G.camera ? G.camera.position.x : pl.x, cz0 = G.camera ? G.camera.position.z : pl.z;
   for (const c of G.cars) {
     c.g.visible = c === pl.car || (c.x - cx0) ** 2 + (c.z - cz0) ** 2 < CARFAR;   // cars far away are not drawn

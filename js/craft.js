@@ -1,7 +1,7 @@
 // Papillon - boats and the helicopter
 import * as T from 'three';
 import { G, HARB, COAST, inWater, landHeight, solidHeight, hulls, AIRPORT, JAIL, isleY } from './world.js';
-import { puff, blast, clearLine, newPerson, copKey, playAnim, copLook, dressUp } from './actors.js';
+import { puff, blast, spawnBit, clearLine, newPerson, copKey, playAnim, copLook, dressUp } from './actors.js';
 import { mergeStatic } from './merge.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -104,12 +104,12 @@ function newHeli(x, z, h) {
   const g = new T.Group(), body = M(0xf2f2ee, { roughness: .35 }), dark = M(0x1f3f8a, { roughness: .4 }), blk = M(0x1c1d22);
   const cab = new T.Mesh(new T.SphereGeometry(1, 18, 12), body); cab.scale.set(2.1, 1.15, 1.15); cab.position.set(.3, 1.55, 0); cab.castShadow = true; g.add(cab);
   const glass = new T.Mesh(new T.SphereGeometry(1, 16, 12), M(0x152535, { roughness: .08, metalness: .3 })); glass.scale.set(1.25, .98, 1.06); glass.position.set(1.3, 1.66, 0); g.add(glass);
-  g.add(box(3.6, .28, .28, dark, -3.0, 1.75, 0)); g.add(box(.5, 1.1, .08, dark, -4.6, 2.2, 0)); g.add(box(2.0, .5, 1.0, dark, -.6, 1.2, 0));
+  const boom = box(3.6, .28, .28, dark, -3.0, 1.75, 0), fin = box(.5, 1.1, .08, dark, -4.6, 2.2, 0); g.add(boom, fin); g.add(box(2.0, .5, 1.0, dark, -.6, 1.2, 0));
   g.add(box(.18, .5, .18, blk, .1, 2.8, 0));
   for (const s of [1, -1]) { g.add(box(3.2, .09, .09, blk, .3, .12, s * .95)); g.add(box(.08, .7, .08, blk, 1.1, .45, s * .95)); g.add(box(.08, .7, .08, blk, -.5, .45, s * .95)); }
   const rotor = new T.Group(); rotor.position.set(.1, 3.08, 0); rotor.add(box(9.4, .05, .3, blk), box(.3, .05, 9.4, blk)); g.add(rotor);
   const tail = new T.Group(); tail.position.set(-4.6, 2.25, .12); tail.add(box(1.5, .2, .03, blk), box(.2, 1.5, .03, blk)); g.add(tail);
-  const hl = { g, rotor, tail, x, z, y: 0, h, vx: 0, vy: 0, vz: 0, v: 0, spin: 0, heli: true, pitch: 0, roll: 0 };
+  const hl = { g, rotor, tail, boom, fin, body, x, z, y: 0, h, vx: 0, vy: 0, vz: 0, v: 0, spin: 0, heli: true, pitch: 0, roll: 0 };
   G.scene.add(g); G.helis.push(hl); placeHeli(hl); return hl;
 }
 // the army's attack helicopter: olive paint, stub wings with rocket pods, a nose gun. The hit button fires rockets (see updateRide in main.js)
@@ -132,7 +132,7 @@ export function newPlane(x, z, h) {
   for (const sz of [1.1, -1.1]) { g.add(box(.1, 1.0, .1, blk, 1.0, .75, sz)); const w = new T.Mesh(new T.CylinderGeometry(.3, .3, .2, 12).rotateX(Math.PI / 2), blk); w.position.set(1.0, .3, sz); g.add(w); }
   const tw = new T.Mesh(new T.CylinderGeometry(.18, .18, .14, 10).rotateX(Math.PI / 2), blk); tw.position.set(-3.5, .9, 0); g.add(tw); g.add(box(.08, .5, .08, blk, -3.5, 1.1, 0));
   const prop = new T.Group(); prop.position.set(4.6, 1.55, 0); prop.add(box(.06, 2.6, .22, blk), box(.06, .22, 2.6, blk)); g.add(prop);
-  const pl = { g, prop, x, z, y: 0, h, s: 0, vx: 0, vy: 0, vz: 0, v: 0, spin: 0, heli: true, plane: true, pitch: 0, roll: 0, air: false };
+  const pl = { g, prop, body, x, z, y: 0, h, s: 0, vx: 0, vy: 0, vz: 0, v: 0, spin: 0, heli: true, plane: true, pitch: 0, roll: 0, air: false };
   G.scene.add(g); G.helis.push(pl); placeHeli(pl); return pl;
 }
 // W = throttle, S = brake, A/D = steer on the ground and bank in the air, Space = climb, Shift = descend. Too slow in the air and it sinks.
@@ -165,6 +165,31 @@ function placeHeli(hl) { hl.g.position.set(hl.x, hl.y, hl.z); hl.g.rotation.set(
 const WIDE = [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, 1.8], [1.8, -1.8], [-1.8, -1.8], [1.25, 0], [-1.25, 0], [0, 1.25], [0, -1.25]];
 function heliFloorWide(x, z) { let m = 0; for (const o of WIDE) m = Math.max(m, heliFloor(x + o[0], z + o[1])); return m; }
 export function heliFloor(x, z) { if (inWater(x, z) && landHeight(x, z) < .2) return 1.2; return Math.max(landHeight(x, z), solidHeight(x, z)); }
+
+// Aircraft break up: when the engine goes the tail boom snaps off and tumbles down by itself; on the ground the blades, wings and chunks of fuselage fly in all directions and a burnt hulk is left smoking.
+const charMat = M(0x1c1b1a, { roughness: 1 });
+function snapTail(hl) {
+  if (hl.plane || hl.tailGone || !hl.boom) return; hl.tailGone = true; hl.g.updateMatrixWorld(true);
+  const q = new T.Quaternion(); hl.g.getWorldQuaternion(q); const p = hl.g.localToWorld(new T.Vector3(-3.4, 1.9, 0));
+  const m = new T.Group(); m.add(box(3.6, .28, .28, hl.boom.material, 0, 0, 0), box(.5, 1.1, .08, hl.boom.material, -1.6, .45, 0), box(1.5, .2, .03, charMat, -1.6, .45, .1)); m.position.copy(p); m.quaternion.copy(q);
+  hl.boom.visible = hl.fin.visible = hl.tail.visible = false;
+  spawnBit(m, hl.vx * .6 + rr2(-3, 3), rr2(0, 3), hl.vz * .6 + rr2(-3, 3), 5, 60, { h: .3 });
+  puff(p.x, p.y, p.z, 0x2a2a2a, 1.2, 2, 1.5); if (G.sfx && G.sfx.crash) G.sfx.crash(8);
+}
+function breakCraft(hl, floor) {
+  const p = new T.Vector3(hl.x, floor + 1, hl.z), body = hl.body || charMat, dk = M(0x2a2d33);
+  const fling = (m, up, out, spin, life, o) => { const a = Math.random() * 6.283, s = out * (.5 + Math.random()); m.position.set(p.x + Math.cos(a) * 1.2, p.y + rr2(0, 1.2), p.z + Math.sin(a) * 1.2); m.rotation.set(rr2(-3, 3), rr2(-3, 3), rr2(-3, 3)); spawnBit(m, Math.cos(a) * s + hl.vx * .3, up * (.6 + Math.random() * .6), Math.sin(a) * s + hl.vz * .3, spin, life, o); };
+  if (hl.plane) {
+    for (const s of [1, -1]) fling(box(1.8, .16, 4.6, body), 9, 12, 5, 70, { h: .15 }); if (hl.prop) hl.prop.visible = false; fling(box(.06, 2.6, .22, dk), 10, 14, 14, 60);
+    fling(box(1.0, .1, 3.4, body), 8, 10, 6, 70); fling(box(1.3, 1.5, .12, body), 7, 9, 6, 70);
+  } else {
+    if (hl.rotor) hl.rotor.visible = false; for (let i = 0; i < 2; i++) fling(box(4.6, .05, .3, dk), 10, 17, 16, 60, { h: .05 }); fling(box(4.6, .05, .3, dk), 12, 14, 18, 60, { h: .05 });
+    if (!hl.tailGone) { snapTail(hl); }
+  }
+  for (let i = 0; i < 6; i++) fling(box(rr2(.4, 1.2), rr2(.3, .8), rr2(.4, 1.2), i % 3 ? charMat : body), 8, 11, 7, 55);
+  const hulk = box(hl.plane ? 5.5 : 3.0, 1.1, 1.3, charMat); hulk.position.set(p.x, floor + .55, p.z); hulk.rotation.y = hl.h; spawnBit(hulk, 0, 0, 0, 0, 70, { rest: true, smoke: 15, h: .55 });
+  if (G.debris) G.debris(p.x, p.y, p.z, 14, 0x2a2d33, 0, 0, .25);
+}
 export function flyHeli(hl, thr, steer, up, dt, on) {
   if (hl.dead) {   // shot down: the engine is out, it spins and falls
     hl.spin += (0 - hl.spin) * Math.min(1, dt * .8); if (hl.rotor) { hl.rotor.rotation.y += hl.spin * 26 * dt; hl.h += 2.4 * dt; } if (hl.prop) hl.prop.rotation.x += hl.spin * 18 * dt;
@@ -223,7 +248,7 @@ function updateCopter(dt) {
 const downed = [];
 function airDamage(dt) {
   const p = G.player;
-  for (let i = downed.length - 1; i >= 0; i--) { const d = downed[i]; d.t -= dt; if (d.t <= 0 && Math.hypot(p.x - d.hl.hx, p.z - d.hl.hz) > 60) { const hl = d.hl; hl.x = hl.hx; hl.z = hl.hz; hl.h = hl.hh; hl.y = heliFloor(hl.x, hl.z); hl.vx = hl.vy = hl.vz = 0; if (hl.s !== undefined) hl.s = 0; hl.hp = 100; hl.dead = false; hl.warned = false; hl.spin = 0; hl.pitch = hl.roll = 0; hl.g.visible = true; G.helis.push(hl); placeHeli(hl); downed.splice(i, 1); } }
+  for (let i = downed.length - 1; i >= 0; i--) { const d = downed[i]; d.t -= dt; if (d.t <= 0 && Math.hypot(p.x - d.hl.hx, p.z - d.hl.hz) > 60) { const hl = d.hl; hl.x = hl.hx; hl.z = hl.hz; hl.h = hl.hh; hl.y = heliFloor(hl.x, hl.z); hl.vx = hl.vy = hl.vz = 0; if (hl.s !== undefined) hl.s = 0; hl.hp = 100; hl.dead = false; hl.warned = false; hl.tailGone = false; if (hl.boom) hl.boom.visible = hl.fin.visible = hl.tail.visible = true; if (hl.rotor) hl.rotor.visible = true; if (hl.prop) hl.prop.visible = true; hl.spin = 0; hl.pitch = hl.roll = 0; hl.g.visible = true; G.helis.push(hl); placeHeli(hl); downed.splice(i, 1); } }
   for (let i = G.helis.length - 1; i >= 0; i--) {
     const hl = G.helis[i]; if (hl.hp === undefined) { hl.hp = 100; hl.hx = hl.x; hl.hz = hl.z; hl.hh = hl.h; }
     // crashing: a sudden stop (into a building, a hill, a hard landing) costs health by how hard it was
@@ -231,12 +256,12 @@ function airDamage(dt) {
       if (!hl.dead && p.ride === hl && dv > 4.5 && !(hl.hitCd > G.time)) { hl.hitCd = G.time + .4; hl.hp -= Math.min(45, (dv - 3.5) * 2); if (G.sfx && G.sfx.crash) G.sfx.crash(dv); if (G.shake) G.shake(Math.min(1, dv * .07));
         if (hl.hp > 0 && hl.hp < 50 && !hl.warned && G.say) { hl.warned = true; G.say('It is badly damaged and smoking. One more crash and it blows up!', 4); } } }
     if (hl.hp < 50) { hl.smokeT = (hl.smokeT || 0) - dt; if (hl.smokeT <= 0) { hl.smokeT = .07 + Math.max(0, hl.hp) * .004; puff(hl.x + rr2(-.4, .4), hl.y + 2.2, hl.z + rr2(-.4, .4), hl.hp <= 0 ? (Math.random() < .5 ? 0xff8a1f : 0x222222) : hl.hp < 22 ? 0x2a2a2a : 0x9a9a9a, rr2(.4, .8), rr2(1.5, 3), rr2(.8, 1.5)); } }
-    if (hl.hp <= 0 && !hl.dead) { hl.dead = true; if (p.ride === hl && G.say) G.say('Engine out! You are going down!', 4); }
+    if (hl.hp <= 0 && !hl.dead) { hl.dead = true; snapTail(hl); if (p.ride === hl && G.say) G.say('Engine out! You are going down!', 4); }
     if (!hl.dead) continue;
     if (p.ride !== hl) flyHeli(hl, 0, 0, 0, dt, false);   // nobody aboard: it still falls
     const floor = heliFloor(hl.x, hl.z);
     if (hl.y <= floor + .05) {   // it hits the ground (or a roof, or the sea) and blows up
-      const hard = hl.vy < -13, aboard = p.ride === hl; hl.y = floor; blast(hl.x, hl.z, 8.5);
+      const hard = hl.vy < -13, aboard = p.ride === hl; hl.y = floor; blast(hl.x, hl.z, 8.5); breakCraft(hl, floor);
       if (aboard) { p.ride = null; p.x = hl.x; p.z = hl.z; p.px = p.x; p.pz = p.z; p.y = floor; p.vy = 0; p.speed = 0; (hl.copShot > G.time - 20 ? G.copHurt : G.hurt)(hard ? 200 : 60); }   // shot down by the police helicopter: that crash is theirs
       hl.g.visible = false; hl.vx = hl.vy = hl.vz = 0; G.helis.splice(i, 1); downed.push({ hl, t: 75 });
     }
