@@ -92,7 +92,13 @@ export function breakProp(pr, vx, vz) {
   const d = Math.hypot(pr.x - G.player.x, pr.z - G.player.z); if (G.sfx && d < 60) G.sfx.crash(Math.min(14, 5 + Math.hypot(vx, vz) * .4));
 }
 export function breakNear(x, z, r) { for (const pr of propsNear(x, z, r)) { const d = Math.hypot(pr.x - x, pr.z - z) || 1; breakProp(pr, (pr.x - x) / d * 9, (pr.z - z) / d * 9); } }
+const SMALLPROP = { bin: 1, sign: 1, newsbox: 1, postbox: 1, hydrant: 1 };
+let lastPX = 0, lastPZ = 0;
 export function updateBreaks(dt) {
+  // you run into a bin, a sign or a post box: it is knocked over and away (lamps, shelters and benches are too heavy to move on foot)
+  { const p = G.player; if (!p.car && !p.ride && !p.swim && !G.inside && (p.speed || 0) > 2.2) { const mx = p.x - lastPX, mz = p.z - lastPZ, ml = Math.hypot(mx, mz), hx = ml > .001 ? mx / ml : Math.sin(p.yaw), hz = ml > .001 ? mz / ml : Math.cos(p.yaw), sp = Math.min(8, (p.speed || 0) * 1.3);
+    for (const pr of propsNear(p.x + hx * .5, p.z + hz * .5, .8)) { if (!SMALLPROP[pr.kind] || pr.gone) continue; if (pr.kind === 'hydrant' && p.speed < 4) continue; breakProp(pr, hx * sp, hz * sp); } } }
+  lastPX = G.player.x; lastPZ = G.player.z;
   for (const p of poles) { if (!p.on) continue; p.t -= dt; if (p.a < 1.5) { p.a = Math.min(1.5, p.a + (1.2 + p.a * 5) * dt); p.m.rotation.x = p.a; } if (p.t <= 0) { p.on = false; p.piv.visible = false; } }
   for (let i = spouts.length - 1; i >= 0; i--) { const s = spouts[i]; s.t -= dt; s.n += dt * (MOBILE ? 14 : 30);
     while (s.n >= 1) { s.n--; bit(s.x + (Math.random() - .5) * .2, .4, s.z + (Math.random() - .5) * .2, (Math.random() - .5) * 2.4, 8 + Math.random() * 4, (Math.random() - .5) * 2.4, .06 + Math.random() * .07, 0xbfe6f5, false, 1.5); }

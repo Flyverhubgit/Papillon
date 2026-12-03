@@ -100,6 +100,8 @@ catch (e) { $('status').textContent = 'This game needs 3D graphics (WebGL), whic
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.toneMapping = T.ACESFilmicToneMapping;
+// some viewers (an app's built-in preview) refuse to fetch the blob: addresses the model loader uses for pictures inside the model files; with this off it reads them through ordinary <img> tags instead
+try { window.createImageBitmap = undefined; } catch (e) { /* keep the default */ }
 const VIEW0 = MOBILE ? 430 : 760; let VIEW = VIEW0, cullT = 0;
 const scene = new T.Scene(); scene.fog = new T.Fog(0xcfe6f4, VIEW * .3, VIEW);
 const camera = new T.PerspectiveCamera(55, 1, .5, 4500);

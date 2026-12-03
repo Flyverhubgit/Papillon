@@ -175,7 +175,7 @@ function trafficLights() {
     for (const bi of A.nb) {   // one light for each street coming in, on the right-hand kerb at the stop line, facing the cars that arrive
       const Bn = nodes[bi], len = Math.hypot(A.x - Bn.x, A.z - Bn.z), dx = (A.x - Bn.x) / len, dz = (A.z - Bn.z) / len, rx = -dz, rz = dx, ew = Math.abs(dx) > .5;
       const x = A.x - dx * (NODE_R - .6) + rx * (RH + .55), z = A.z - dz * (NODE_R - .6) + rz * (RH + .55);
-      prop('sign', x, z, 3, [[x, z, .14]], () => { PB.setT(x, 0, z, 0);
+      prop('sign', x, z, 2, [[x, z, .14]], () => { PB.setT(x, 0, z, 0);
         PB.box(POLE, .12, 3.5, .12, 0, 1.75, 0); PB.box(BLK, .34, .95, .34, 0, 3.75, 0);
         PB.box(WHT, .2, .2, .2, -dx * .13, 4.03, -dz * .13, ew ? TLM.ewR : TLM.nsR); PB.box(WHT, .2, .2, .2, -dx * .13, 3.75, -dz * .13, ew ? TLM.ewA : TLM.nsA); PB.box(WHT, .2, .2, .2, -dx * .13, 3.47, -dz * .13, ew ? TLM.ewG : TLM.nsG); });
     }
@@ -195,6 +195,7 @@ export function propsNear(x, z, r) {
   const out = []; for (let ix = Math.floor((x - r) / CG); ix <= Math.floor((x + r) / CG); ix++) for (let iz = Math.floor((z - r) / CG); iz <= Math.floor((z + r) / CG); iz++) { const a = grid.get(gk(ix, iz)); if (a) for (const it of a) if (it.prop && !it.prop.gone && !out.includes(it.prop) && Math.hypot(it.prop.x - x, it.prop.z - z) < r) out.push(it.prop); }
   return out;
 }
+G.propsNearDBG = propsNear;
 // build one: kind, where, how hard a hit it takes (m/s), its collider circles [[x, z, r], ...], and a function that draws it into PB
 function prop(kind, x, z, need, circles, draw, extra) {
   PB.begin(); draw(); const pr = Object.assign({ kind, x, z, need, ranges: PB.end(), its: circles.map(c => addCircle(c[0], c[1], c[2])), gone: false }, extra || {});
@@ -609,7 +610,7 @@ export const benches = [];
 function bench(x, z, ry) { benches.push({ x, z, ry, used: null, pr: null }); benches[benches.length - 1].pr = prop('bench', x, z, 3, [[x, z, .7]], () => { PB.setT(x, 0, z, ry); PB.box(WOOD, 1.9, .07, .5, 0, .46, 0); PB.box(WOOD, 1.9, .42, .07, 0, .85, -.24); PB.box(DARK, .07, .46, .5, -.8, .23, 0); PB.box(DARK, .07, .46, .5, .8, .23, 0); }); }
 // small things on the pavement: a fire hydrant, a litter bin, a post box, a newspaper box, a road sign. All of them break
 const HYD = col(0xc8352b), BINC = col(0x3d5a48), POSTC = col(0xe0b21c), NEWSC = col(0x2f62b5), SIGNP = col(0x8d9299);
-function hydrant(x, z) { prop('hydrant', x, z, 4, [[x, z, .28]], () => { PB.setT(x, 0, z, 0); PB.box(HYD, .3, .7, .3, 0, .47, 0); PB.box(HYD, .4, .12, .4, 0, .86, 0); PB.box(HYD, .56, .16, .16, 0, .58, 0); PB.box(DARK, .36, .12, .36, 0, .18, 0); }); }
+function hydrant(x, z) { prop('hydrant', x, z, 3, [[x, z, .28]], () => { PB.setT(x, 0, z, 0); PB.box(HYD, .3, .7, .3, 0, .47, 0); PB.box(HYD, .4, .12, .4, 0, .86, 0); PB.box(HYD, .56, .16, .16, 0, .58, 0); PB.box(DARK, .36, .12, .36, 0, .18, 0); }); }
 /* ---------- everyday street dressing: litter, rubbish bags, planters, cafe tables, dumpsters, scooters, boxes (all fixed; nothing here uses the random numbers, so the rest of the city stays the same) ---------- */
 const LTR = [col(0xf4f1e6), col(0xc9c4b0), col(0xb33a2e), col(0xd8d8d8), col(0x7a5a3a), col(0x2d6a9f)], BAGC = col(0x1b1c20), BAGB = col(0x2c3b52), CARD = col(0xb08a5a), POT = col(0xb8623a), LEAFQ = col(0x4f8a3f), LEAFQQ2 = col(0x6aa84a), DUMP = col(0x2f6a4a), LID = col(0x23252a), TABC = col(0xe9e3d3), CHAIRC = col(0x7a4b32), SCOOT = [col(0xc9463c), col(0x2f6a9f), col(0xe2bd2a), col(0xd8d8d8)], BOLL = col(0x9a9d9f);
 const hr = (a, b) => hash2(a * 12.9898 + b * 78.233, a * 3.17 - b * 1.91);
@@ -623,10 +624,10 @@ function dumpster(x, z, ry) { FB.setT(x, 0, z, ry); FB.box(DUMP, 1.9, 1.05, .95,
 function scooter(x, z, ry, c) { FB.setT(x, 0, z, ry); FB.box(IRON, .16, .38, .16, .62, .22, 0); FB.box(IRON, .16, .38, .16, -.62, .22, 0); FB.box(c, .9, .22, .22, -.1, .36, 0); FB.box(IRON, .34, .08, .24, -.3, .56, 0); FB.box(c, .1, .6, .1, .5, .62, 0); FB.box(IRON, .08, .08, .5, .52, .96, 0); addCircle(x, z, .5); }
 function boxes(x, z, ry) { FB.setT(x, 0, z, ry); FB.box(CARD, .6, .45, .5, 0, .24, 0); FB.box(CARD, .5, .4, .45, .05, .67, .02); FB.box(CARD, .55, .38, .45, .7, .21, .1); }
 function bollards(x, z, ry) { FB.setT(x, 0, z, ry); for (let k = -1; k <= 1; k++) { FB.box(BOLL, .16, .75, .16, k * 1.1, .4, 0); FB.box(YELLOW, .17, .08, .17, k * 1.1, .62, 0); } }
-function bin(x, z) { prop('bin', x, z, 2.5, [[x, z, .32]], () => { PB.setT(x, 0, z, 0); PB.box(BINC, .5, .8, .5, 0, .52, 0); PB.box(DARK, .56, .1, .56, 0, .97, 0); PB.box(DARK, .3, .1, .06, 0, .78, .26); }); }
-function postbox(x, z, ry) { prop('postbox', x, z, 4, [[x, z, .34]], () => { PB.setT(x, 0, z, ry); PB.box(POSTC, .5, 1.15, .42, 0, .7, 0); PB.box(POSTC, .56, .1, .48, 0, 1.32, 0); PB.box(DARK, .3, .05, .04, 0, 1.05, .22); PB.box(WHITE, .22, .16, .03, 0, .75, .22); }); }
-function newsbox(x, z, ry) { prop('newsbox', x, z, 3, [[x, z, .32]], () => { PB.setT(x, 0, z, ry); PB.box(NEWSC, .46, .9, .4, 0, .57, 0); PB.box(GLASSC, .36, .34, .03, 0, .78, .21); PB.box(DARK, .1, .12, .1, 0, .06, 0); }); }
-function roadSign(x, z, ry, c) { prop('sign', x, z, 3, [[x, z, .14]], () => { PB.setT(x, 0, z, ry); PB.box(SIGNP, .07, 2.6, .07, 0, 1.42, 0); PB.box(c, .6, .6, .05, 0, 2.5, .04); PB.box(WHITE, .36, .12, .03, 0, 2.5, .08); }); }
+function bin(x, z) { prop('bin', x, z, 1.5, [[x, z, .32]], () => { PB.setT(x, 0, z, 0); PB.box(BINC, .5, .8, .5, 0, .52, 0); PB.box(DARK, .56, .1, .56, 0, .97, 0); PB.box(DARK, .3, .1, .06, 0, .78, .26); }); }
+function postbox(x, z, ry) { prop('postbox', x, z, 3, [[x, z, .34]], () => { PB.setT(x, 0, z, ry); PB.box(POSTC, .5, 1.15, .42, 0, .7, 0); PB.box(POSTC, .56, .1, .48, 0, 1.32, 0); PB.box(DARK, .3, .05, .04, 0, 1.05, .22); PB.box(WHITE, .22, .16, .03, 0, .75, .22); }); }
+function newsbox(x, z, ry) { prop('newsbox', x, z, 2, [[x, z, .32]], () => { PB.setT(x, 0, z, ry); PB.box(NEWSC, .46, .9, .4, 0, .57, 0); PB.box(GLASSC, .36, .34, .03, 0, .78, .21); PB.box(DARK, .1, .12, .1, 0, .06, 0); }); }
+function roadSign(x, z, ry, c) { prop('sign', x, z, 2, [[x, z, .14]], () => { PB.setT(x, 0, z, ry); PB.box(SIGNP, .07, 2.6, .07, 0, 1.42, 0); PB.box(c, .6, .6, .05, 0, 2.5, .04); PB.box(WHITE, .36, .12, .03, 0, 2.5, .08); }); }
 
 /* ---------- roads ---------- */
 function roads() {
