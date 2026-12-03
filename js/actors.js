@@ -509,16 +509,18 @@ function ikLimb(a, b, c, tgt, pole) {
 }
 const PEG = new T.Vector3(), POLE = new T.Vector3(), BIKEMX = { FootL: 'mixamorigLeftFoot', FootR: 'mixamorigRightFoot', WristL: 'mixamorigLeftHand', WristR: 'mixamorigRightHand' };
 
-// In this rig the foot bones hang from the root, not from the legs: when a leg is bent by a clip that was not made for the moment (tumbling, flying, falling) the foot stays behind and the lower leg and shoe stretch into long blades.
-// So in those poses the legs are held in the straight standing pose (learned once from a figure standing upright), which can never stretch.
-const LEGB = ['UpperLegL', 'LowerLegL', 'FootL', 'UpperLegR', 'LowerLegR', 'FootR'], LEGREST = {};
-export function shoesShow(n, on) {   // the shoe meshes are stretched into long blades by the rig whenever somebody is thrown or falls, so for those moments they are hidden
-  if (!n.shoes) { n.shoes = []; n.h.traverse(x => { if (x.isSkinnedMesh && x.visible && /_Feet/.test(x.name)) n.shoes.push(x); }); }
-  if (n.shoesOn === on) return; n.shoesOn = on; for (const m of n.shoes) m.visible = on;
-}
+// In this rig the foot bones hang from the root, not from the legs. The animations place them by hand, but when a leg is bent some other way (a limp tumbling body, a jump) the foot stays behind and the shoe and lower leg are stretched into long blades.
+// So in those moments each foot is carried along with its own calf: where it sat relative to the calf when standing is learned (every upright idle frame) and re-applied to the bent calf.
+const FREL = { L: new T.Matrix4(), R: new T.Matrix4() }, fMc = new T.Matrix4(), fMf = new T.Matrix4(), fInv = new T.Matrix4(), fOne = new T.Vector3();
 export function footFollow(n, learn) {
-  for (const k of LEGB) { const b = n.h.getObjectByName(k); if (!b) continue;
-    if (learn) LEGREST[k] = { q: b.quaternion.clone(), p: b.position.clone() }; else if (LEGREST[k]) { b.quaternion.copy(LEGREST[k].q); b.position.copy(LEGREST[k].p); } }
+  const f0 = n.h.getObjectByName('FootL'), root = f0 && f0.parent; if (!root) return;
+  n.h.updateMatrixWorld(true); fInv.copy(root.matrixWorld).invert();
+  for (const s of ['L', 'R']) {
+    const calf = n.h.getObjectByName('LowerLeg' + s), foot = n.h.getObjectByName('Foot' + s); if (!calf || !foot) continue;
+    fMc.multiplyMatrices(fInv, calf.matrixWorld);
+    if (learn) { fMf.multiplyMatrices(fInv, foot.matrixWorld); FREL[s].copy(fMc).invert().multiply(fMf); FREL.ok = true; }
+    else if (FREL.ok) { fMf.multiplyMatrices(fMc, FREL[s]); fMf.decompose(foot.position, foot.quaternion, fOne); }
+  }
 }
 export function bikePose(n, chop) {
   if (n.ik && n.ik !== 'no') { let o = n.ik[0]; while (o && o !== n.h) o = o.parent; if (!o) n.ik = null; }   // the body was rebuilt (new look): the cached leg bones are dead, find the new ones
@@ -561,9 +563,8 @@ export function animPlayer(dt) {
   else if (p.speed < 4.2) anim(p, 'Run', false, clamp(p.speed / 2.9, .8, 1.4));     // the jog clip is made for about 2.9 m/s
   else anim(p, 'Sprint', false, clamp(p.speed / 5, .8, 1.3));                        // the sprint clip is made for about 5 m/s
   p.mixer.update(dt);
-  { const odd = p.flung > 0 || p.air || p.doll; shoesShow(p, !odd); }
-  if (p.flung > 0 || p.air || p.doll) footFollow(p); else if (!LEGREST.UpperLegL && p.cur === 'Idle' && p.speed < .2) footFollow(p, true);
   if (p.doll) limp(p, dt); else if (p.limp) unlimp(p);
+  if (p.flung > 0 || p.air || p.doll) footFollow(p); else if (p.cur === 'Idle' && p.speed < .2 && !p.swim && !p.car && !p.ride) footFollow(p, true);
   // aiming up or down: the upper body (and with it the arms, the gun and the head) tips to follow the crosshair
   { const armedAim = armed && (G.aim || p.shootT > 0) && !p.swim && !(p.flung > 0), want = G.debug && G.debug.bend != null ? G.debug.bend : armedAim ? clamp(-(G.camPitch || 0) + .1, -.75, .5) : 0;
     p.aimBend = (p.aimBend || 0) + (want - (p.aimBend || 0)) * Math.min(1, dt * 12);
@@ -844,12 +845,11 @@ export function updatePeds(dt) {
     p.h.visible = !far;
     if (far) continue;
     p.gy = (p.gy || 0) + (kerbH(p.x, p.z) - (p.gy || 0)) * Math.min(1, dt * 9);   // up on the kerb, down on the road
-    shoesShow(p, !(p.doll || p.fy > 0));
     if (!p.doll) { p.h.position.set(p.x, p.fy > 0 ? p.fy : p.gy, p.z); p.h.rotation.y = p.yaw; p.h.rotation.x = p.fy > 0 ? p.spin : 0; }
     if (d2 < 75 * 75) {
       if (p.doll) anim(p, 'Idle'); else if (p.state === 'down') { anim(p, 'Death', true, 1.2); if (p.lieNow && p.acts.Death) { const a = p.acts.Death; a.time = a.getClip().duration; a.weight = 1; p.mixer.update(.3); p.lieNow = false; } } else if (stag) anim(p, 'Hit_Head', true, 1); else if (p.state === 'fight' && p.swing > 0) anim(p, 'Punch_Right', true, 1.5); else if (p.state === 'chat') anim(p, 'Talk'); else if (p.state === 'sit') anim(p, 'Sit'); else if (!moving) anim(p, 'Idle'); else if (sp > 3) anim(p, 'Run', false, clamp(sp / 2.9, .8, 1.5)); else anim(p, 'Walk', false, clamp(sp / 1.05, .85, 1.3));
       if (d2 < 35 * 35 || p.doll || (p.sk = (p.sk || 0) + 1) % 3 === 0) p.mixer.update(d2 < 35 * 35 || p.doll ? dt : dt * 3);   // far people move at a third of the rate: nobody sees it
-      if (p.doll) limp(p, dt); else if (p.limp) unlimp(p);
+      if (p.doll) { limp(p, dt); footFollow(p); } else if (p.limp) unlimp(p);
     }
   }
 }
