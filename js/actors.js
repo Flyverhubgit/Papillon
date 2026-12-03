@@ -1051,10 +1051,26 @@ function bodyEdge(c, mode, a, b, y0, y1, sign, fb) {
       else { if (Math.abs(x - a) > .3 || Math.abs(z - b) > .3) continue; if (best === null || y > best) best = y; } } }
   return best === null ? fb : best;
 }
+
+// What a crash looks and sounds like at the spot: sparks where metal scrapes, flakes of the car's own paint, glass, and on a hard hit a bumper or mirror that falls off and lies in the road.
+function crashFx(c, lx, lz, n, hard) {
+  if (c.crashFxCd > G.time) return; c.crashFxCd = G.time + .25;
+  const ch = Math.cos(c.h), sh = Math.sin(c.h), wx = c.x + lx * ch + lz * sh, wz = c.z - lx * sh + lz * ch, gy = landHeight(wx, wz), pl = G.player;
+  if (Math.hypot(wx - pl.x, wz - pl.z) > 70) return;
+  const k = MOBILE ? .5 : 1;
+  for (let i = 0; i < Math.round((4 + n * 3) * k); i++) puff(wx + rr(-.3, .3), gy + rr(.3, .9), wz + rr(-.3, .3), 0xffd24a, rr(.07, .16), rr(-1, 2), rr(.12, .3));   // sparks
+  if (G.debris) {
+    G.debris(wx, gy + .5, wz, Math.round((3 + n * 2) * k), c.paintHex || 0x888888, 0, 0, .07);   // flakes of paint
+    if (n >= 2) G.debris(wx, gy + .6, wz, Math.round((4 + n * 3) * k), 0xbfe3ee, 0, 0, .05);    // glass
+    if (hard) { G.debris(wx, gy + .5, wz, 2, c.paintHex || 0x888888, 0, 0, .3); G.debris(wx, gy + .5, wz, 2, 0x1c1c1c, 0, 0, .22); }   // a bumper, a mirror, a trim
+  }
+  if (n >= 3) puff(wx, gy + .7, wz, 0x8a8a8a, rr(.5, .9), rr(.5, 1.2), rr(.6, 1));   // a puff of dust and steam from the bonnet
+}
 export function dentCar(c, dx, dz, n) {
   if (!c || c.dead || c.spec.tank) return; c.dents = c.dents || 0; if (c.dents >= 10) return; const sp = c.spec, l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   let lx = dx * Math.cos(c.h) - dz * Math.sin(c.h), lz = dx * Math.sin(c.h) + dz * Math.cos(c.h); const k = 1 / Math.max(Math.abs(lx) / (sp.L / 2), Math.abs(lz) / (sp.W / 2), .001); lx *= k; lz *= k;
   crumple(c, lx, lz, .1 + n * .07);   // the body itself is pushed in where it was struck
+  crashFx(c, lx, lz, n, n >= 3);
   n = Math.ceil(n / 2);                // and a few scraped, torn patches on top
   for (let i = 0; i < n && c.dents < 10; i++, c.dents++) {
     const end = Math.abs(lx) > sp.L / 2 - .05, m = new T.Mesh(dentGeo, dentMats[(c.dents + i) % 3]), sx = Math.sign(lx), sz = Math.sign(lz), tall = sp.top > 2, taper = x => 1 - (tall ? .05 : .13) * Math.pow(Math.min(1, Math.abs(x) / (sp.L / 2)), 3);
@@ -1204,7 +1220,7 @@ export function newCar(type, hex) {
   a.castShadow = b.castShadow = true; a.receiveShadow = true; g.add(a, b, c);
   if (ge.glass) { const w = new T.Mesh(ge.glass, glassMat); w.renderOrder = 1; g.add(w); }
   let wS = null, brk = null; if (ge.wheels) { wS = new T.Mesh(ge.wheels, restMat); wS.castShadow = true; g.add(wS); brk = new T.Mesh(ge.brake, lightMat); brk.visible = false; g.add(brk); }
-  const car = { type, spec: SPECS[type], g, x: 0, z: 0, h: 0, vx: 0, vz: 0, ai: null, driver: null, slot: null, reserved: null, police: type === 'police' || type === 'army', used: false, startT: 0, bump: 0, v: 0, hp: 100, dead: false, burnT: 0, smokeT: 0 };
+  const car = { type, spec: SPECS[type], g, x: 0, z: 0, h: 0, vx: 0, vz: 0, ai: null, driver: null, slot: null, reserved: null, police: type === 'police' || type === 'army', used: false, startT: 0, bump: 0, v: 0, hp: 100, dead: false, burnT: 0, smokeT: 0, paintHex: col };
   if (type === 'police') {
     car.bar = [new T.Mesh(B(.26, .11, .5), new T.MeshBasicMaterial({ color: 0x2050ff })), new T.Mesh(B(.26, .11, .5), new T.MeshBasicMaterial({ color: 0xff2030 }))];
     car.bar[0].position.set(-.1, 1.36, .3); car.bar[1].position.set(-.1, 1.36, -.3); g.add(car.bar[0], car.bar[1]);
