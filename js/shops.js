@@ -452,13 +452,14 @@ export function shoot() {
     for (const q of G.peds) { if (!q.h.visible || q.state === 'down') continue; const rx = q.x - sx, rz = q.z - sz, f = rx * dx + rz * dz; if (f < .8 || f > best || !high(f, q.h.position.y, 2.1)) continue; if (Math.abs(rx * dz - rz * dx) < .5 + f * .012) { best = f; hitPed = q; hitCar = null; } }
     for (const m of G.gang) { if (m.state === 'down' || !m.p.h.visible) continue; const rx = m.x - sx, rz = m.z - sz, f = rx * dx + rz * dz; if (f < .8 || f > best || !high(f, m.p.h.position.y, 2.1)) continue; if (Math.abs(rx * dz - rz * dx) < .5 + f * .012) { best = f; hitG = m; hitPed = null; } }
     for (const o of G.cops) { if (o.state === 'down') continue; const rx = o.x - sx, rz = o.z - sz, f = rx * dx + rz * dz; if (f < .8 || f > best || !high(f, landHeight(o.x, o.z), 2.1)) continue; if (Math.abs(rx * dz - rz * dx) < .5 + f * .012) { best = f; hitC = o; hitPed = null; hitG = null; } }
+    let hitN = null; for (const n of G.npcs) { if (!n.h.visible || n.dead || (G.prisonGuards && G.prisonGuards.some(q => q.n === n))) continue; const nx = n.h.position.x, nz = n.h.position.z, rx = nx - sx, rz = nz - sz, f = rx * dx + rz * dz; if (f < .8 || f > best || !high(f, n.h.position.y, 2.1)) continue; if (Math.abs(rx * dz - rz * dx) < .5 + f * .012) { best = f; hitN = n; hitPed = null; hitG = null; hitC = null; } }   // staff, guards, bosses: everybody can be shot
     for (const c of G.cars) { if (c === p.car) continue; const rx = c.x - sx, rz = c.z - sz, f = rx * dx + rz * dz; if (f < 1.5 || f > best || !high(f, c.g.position.y, c.spec.top + .2)) continue; if (Math.abs(rx * dz - rz * dx) < 1.2) { best = f - 1; hitCar = c; hitPed = null; hitG = null; hitC = null; } }
     for (const t of G.targets) { if (!t.alive()) continue; const rx = t.x - sx, rz = t.z - sz, f = rx * dx + rz * dz; if (f < .8 || f > best || !high(f, t.y, t.top)) continue; if (Math.abs(rx * dz - rz * dx) < t.r + f * .012) { best = Math.max(.5, f - t.r * .5); hitT = t; hitPed = null; hitCar = null; hitG = null; hitC = null; } }
     let dirt = false;
     for (let s = .75; s < best; s += .75) {
       const gy = landHeight(sx + dx * s, sz + dz * s);
-      if (!FLAT && y0 + slope * s < gy) { const a = y0 + slope * (s - .75) - landHeight(sx + dx * (s - .75), sz + dz * (s - .75)), b = gy - (y0 + slope * s); best = s - .75 + .75 * (a > 0 ? a / (a + b) : 0); dirt = true; hitPed = hitCar = hitG = hitC = hitT = null; break; }   // into the ground
-      if (wallAt(sx + dx * s, sz + dz * s) && (FLAT || y0 + slope * s < gy + 45)) { best = s; hitPed = hitCar = hitG = hitC = hitT = null; break; }
+      if (!FLAT && y0 + slope * s < gy) { const a = y0 + slope * (s - .75) - landHeight(sx + dx * (s - .75), sz + dz * (s - .75)), b = gy - (y0 + slope * s); best = s - .75 + .75 * (a > 0 ? a / (a + b) : 0); dirt = true; hitPed = hitCar = hitG = hitC = hitT = hitN = null; break; }   // into the ground
+      if (wallAt(sx + dx * s, sz + dz * s) && (FLAT || y0 + slope * s < gy + 45)) { best = s; hitPed = hitCar = hitG = hitC = hitT = hitN = null; break; }
     }
     const ey = Math.max(landHeight(sx + dx * best, sz + dz * best) + .03, y0 + slope * best);
     let oy = 1.35 + p.y, gx = ox, gz = oz;
@@ -466,7 +467,8 @@ export function shoot() {
     G.tracer(gx, oy, gz, sx + dx * best, FLAT ? (hitPed || hitG || hitC || hitT ? 1.1 : 1.25) + p.y : ey, sz + dz * best);
     if (G.netShot) G.netShot(gx, oy, gz, sx + dx * best, FLAT ? (hitPed || hitG || hitC || hitT ? 1.1 : 1.25) + p.y : ey, sz + dz * best);
     if (dirt && G.debris) G.debris(sx + dx * best, ey, sz + dz * best, 3, 0xa9a294, -dx * 2, -dz * 2, .07);   // a puff of grit where it lands
-    if (hitT) { hitT.hit(hitT.car ? g.car : g.dmg, dx, dz); any = true; cop = true; }
+    if (hitN) { G.hitNPC(hitN, g.dmg); any = true; }
+    else if (hitT) { hitT.hit(hitT.car ? g.car : g.dmg, dx, dz); any = true; cop = true; }
     else if (hitC) { G.hitCop(hitC, g.dmg); any = true; cop = true; }
     else if (hitG) { hitGang(hitG, g.dmg, dx, dz); any = true; }
     else if (hitPed) { if (G.blood) G.blood(hitPed.x, 1.25, hitPed.z, 5, dx * 6, dz * 6); if (knockPed(hitPed, dx * 3, dz * 3)) { hitPed.dead = true; hitPed.t = 16; if (G.stat) G.stat('kills'); dropCash(hitPed.x + dx, hitPed.z + dz); } pedHit = true; any = true; }

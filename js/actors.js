@@ -468,7 +468,7 @@ export function pushNPCs(p) {
 }
 // you hit somebody who works or waits in a shop or the hospital: he stumbles, and after a few more blows fights back. The police are called either way.
 G.hitNPC = (n, dmg) => {
-  if (n.dead || npcFixed(n)) return false;
+  if (n.dead) return false;
   n.hp = (n.hp === undefined ? 40 : n.hp) - dmg; n.hitT = .55; anim(n, 'HitRecieve', true, 1.3); n.cur = null;
   if (n.hp <= 0) { n.dead = true; anim(n, 'Death', true, 1.3); if (G.blood) G.blood(n.h.position.x, 1.1, n.h.position.z, 6); crime(3, false); }
   else { if (n.hp <= 28) n.fight = true; crime(1, false); if (G.blood) G.blood(n.h.position.x, 1.2, n.h.position.z, 2); }
@@ -1443,6 +1443,7 @@ export function blast(x, z, r) { if (G.breakNear) G.breakNear(x, z, r * .8); sco
   for (const c of G.cars.slice()) { if (c.dead) continue; const d = Math.hypot(c.x - x, c.z - z);
     if (d < r * .75) explode(c);   // right next to it: it blows up
     else if (d < r + 4) { const k = 1 - (d - r * .75) / (r * .25 + 4); c.hp -= (25 + 60 * k) / toughOf(c.spec); dentCar(c, (c.x - x) / d, (c.z - z) / d, 1 + Math.round(k * 3)); } }   // further out: damaged and dented by how close it was
+  for (const n of G.npcs) { if (n.dead || !n.h.visible) continue; if (Math.hypot(n.h.position.x - x, n.h.position.z - z) < r) G.hitNPC(n, 200); }
   for (const q of G.peds) { const d = Math.hypot(q.x - x, q.z - z) || .01; if (d < r && q.h.visible && knockPed(q, (q.x - x) / d * 8, (q.z - z) / d * 8)) { q.dead = true; q.t = 16; } }
   const pl = G.player, d = Math.hypot(pl.x - x, pl.z - z); if (d < r && !pl.ride && !pl.car && !G.inside) { G.hurt(90 * (1 - d / r)); if (G.fling && d > .01) G.fling((pl.x - x) / d * 14 * (1 - d / r), (pl.z - z) / d * 14 * (1 - d / r)); }
   if (G.cops) for (const c of G.cops.slice()) if (Math.hypot(c.x - x, c.z - z) < r) G.hitCop(c, 200);
