@@ -78,6 +78,7 @@ export function updateGangs(dt) {
   if (now !== turf) { turf = now; if (now && !G.inside) G.say(now.name + ' territory', 3); }
   const cp = { x: 0, z: 0 };
   for (const m of G.gang) {
+    if (m.hitCd > 0) m.hitCd -= dt;
     const dx = px - m.x, dz = pz - m.z, d = Math.hypot(dx, dz), p = m.p, roof = m.g.roof || 0, py = pl.ride ? (pl.ride.y || 0) : (pl.y || 0), asleep = roof && py < roof - 8;
     if (asleep && m.state === 'hostile') { m.state = 'idle'; m.tx = m.hx; m.tz = m.hz; }
     if (d > 140) { p.h.visible = false; if (m.away && m.state !== 'war') { m.away = false; m.x = m.hx; m.z = m.hz; m.tx = m.hx; m.tz = m.hz; } if (m.state === 'war') { m.warT += dt; if (m.warT > 40) m.state = 'idle'; } if (m.state === 'down') { m.t -= dt; if (m.t <= 0) { m.state = 'idle'; m.hp = m.maxhp||40; m.x = m.hx; m.z = m.hz; } } continue; }
