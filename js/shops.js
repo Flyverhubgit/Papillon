@@ -335,10 +335,13 @@ export function setupShops() {
 export function homeSpot() { const id = G.inv.flats[G.inv.flats.length - 1]; if (id === undefined) return null; const m = markers.find(q => q.type === 'flat' && q.id === id); return m ? { x: m.x, z: m.z } : null; }
 
 /* ---------- weapons ---------- */
-export function switchWeapon() {
-  const list = ['fist'].concat(ORDER.filter(hasGun));
-  if (list.length === 1) { G.weapon = 'fist'; G.say('You have no gun. Buy one at a gun shop.', 3); } else G.weapon = list[(list.indexOf(G.weapon) + 1) % list.length];
+export function switchWeapon(dir) {   // dir: 1 = next (default), -1 = previous
+  const list = ['fist'].concat(ORDER.filter(hasGun)), d = dir || 1;
+  if (list.length === 1) { G.weapon = 'fist'; G.say('You have no gun. Buy one at a gun shop.', 3); } else G.weapon = list[(list.indexOf(G.weapon) + d + list.length) % list.length];
   G.onWeapon();
+}
+export function pickWeapon(n) {   // number keys: 1 = fists, 2 = your first gun, ...
+  const list = ['fist'].concat(ORDER.filter(hasGun)); if (n < 1 || n > list.length) return; G.weapon = list[n - 1]; G.onWeapon();
 }
 const SHG = new T.Vector3();
 const tracers = [], trGeo = new T.BoxGeometry(1, .035, .035).translate(.5, 0, 0), trMat = new T.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: .9, fog: false });

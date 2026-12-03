@@ -3,7 +3,7 @@ import * as T from 'three';
 import { G, MOBILE, buildWorld, buildSea, buildWheel, buildSky, collide, solidAt, XS, ZS, ZMAX, ZMIN, HARB, RH, COAST, RAIL, BASE, STRIPS, TOWNS, zoneAt, onRing, JAIL, onRoad, updateLights, solidHeight, kerbH } from './world.js';
 import { pushNPCs, loadModels, prepPeople, makePlayer, animPlayer, makePeds, updatePeds, knockPed, staggerPed, dentCar, makeTraffic, updateCars, driveCar, takeCar, crime, updatePolice, dropCash, updateCash, lookOptions, defaultLook, cleanLook, SKINS, HAIRS, CLOTHS } from './actors.js';
 
-import { setupShops, updateMarkers, updateTracers, markers, shoot, switchWeapon, saveGame, loadGame, applySave, wipeGame, homeSpot, initCloud, storeLocal } from './shops.js';
+import { setupShops, updateMarkers, updateTracers, markers, shoot, switchWeapon, pickWeapon, saveGame, loadGame, applySave, wipeGame, homeSpot, initCloud, storeLocal } from './shops.js';
 
 import { setupCraft, updateCraft, driveBoat, boatLanding, flyHeli, heliFloor, placeBoat, boatBlocked, swimBlocked } from './craft.js';
 import { BRG, bridgeH, landHeight, inWater, jettyH, isleY, harbourDeck, inHedge, roofPush, deckPush } from './world.js';
@@ -158,7 +158,7 @@ document.body.classList.toggle('mobile', MOBILE);
 /* ---------- input ---------- */
 const keys = {}, inp = { mx: 0, my: 0, run: false, jump: false, enter: false };
 let camYaw = -Math.PI / 2, camPitch = .3, camDist = 5, camIdle = 9, playing = false, locked = false, mouseDown = false;
-addEventListener('keydown', e => { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!keys[e.code] && (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter')) inp.enter = true; if (!keys[e.code] && e.code === 'KeyQ') inp.punch = true; if (!keys[e.code] && (e.code === 'KeyR' || e.code === 'Tab') && playing && !menuOpen) { e.preventDefault(); switchWeapon(); } if (e.code === 'Escape' && menuOpen) closeMenu(); if (!keys[e.code] && e.code === 'KeyC' && playing && !menuOpen && G.player.car) { G.inCar = !G.inCar; say(G.inCar ? 'In-car view (C for chase camera)' : 'Chase camera (C for in-car view)', 2); } if (!keys[e.code] && e.code === 'KeyN' && playing && G.player.car) say('Radio: ' + radioNext(), 2.5); keys[e.code] = true; });
+addEventListener('keydown', e => { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!keys[e.code] && (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter')) inp.enter = true; if (!keys[e.code] && e.code === 'KeyQ') inp.punch = true; if (!keys[e.code] && (e.code === 'KeyR' || e.code === 'Tab') && playing && !menuOpen) { e.preventDefault(); switchWeapon(); } if (!keys[e.code] && /^Digit[1-9]$/.test(e.code) && playing && !menuOpen && !G.player.car && !G.player.ride) pickWeapon(+e.code.slice(5)); if (e.code === 'Escape' && menuOpen) closeMenu(); if (!keys[e.code] && e.code === 'KeyC' && playing && !menuOpen && G.player.car) { G.inCar = !G.inCar; say(G.inCar ? 'In-car view (C for chase camera)' : 'Chase camera (C for in-car view)', 2); } if (!keys[e.code] && e.code === 'KeyN' && playing && G.player.car) say('Radio: ' + radioNext(), 2.5); keys[e.code] = true; });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 function look(dx, dy) { camYaw -= dx * .0032; camPitch = clamp(camPitch + dy * .0026, -.12, 1.25); camIdle = 0; }
@@ -330,6 +330,8 @@ document.querySelectorAll('#mTabs .chip').forEach(c => c.onclick = () => { mTab 
 $('mX').onclick = () => toggleMap(false); $('mGx').onclick = () => { setGps(null); drawBigMap(); mapUI(); };
 const zoomAt = (f, px, py) => { const w0 = [(px - mapW / 2) / mapS + mv.cx, (py - mapH / 2) / mapS + mv.cz], k = Math.min(12, Math.max(.6, mv.k * f)); mv.k = k; const s2 = Math.min(mapW / 2120, mapH / 2120) * k; mv.cx = w0[0] - (px - mapW / 2) / s2; mv.cz = w0[1] - (py - mapH / 2) / s2; drawBigMap(); };
 $('mIn').onclick = () => zoomAt(1.5, mapW / 2, mapH / 2); $('mOut').onclick = () => zoomAt(1 / 1.5, mapW / 2, mapH / 2); $('mMe').onclick = () => { const p = G.player; mv.cx = p.car ? p.car.x : p.x; mv.cz = p.car ? p.car.z : p.z; drawBigMap(); };
+let wheelAcc = 0, wheelT = 0;   // the mouse wheel changes weapon like in other games: up = previous, down = next
+addEventListener('wheel', e => { if (!playing || menuOpen || mapOpen || G.player.car || G.player.ride || (e.target && e.target.closest && e.target.closest('#bigmap'))) return; const now = performance.now(); if (now - wheelT > 400) wheelAcc = 0; wheelT = now; wheelAcc += e.deltaY; if (Math.abs(wheelAcc) >= 40) { switchWeapon(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; } }, { passive: true });
 bm.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : .8, e.clientX, e.clientY); }, { passive: false });
 { const ptr = new Map(); let moved = 0, pinch = 0;
   bm.addEventListener('pointerdown', e => { bm.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; bm.style.cursor = 'grabbing'; });
